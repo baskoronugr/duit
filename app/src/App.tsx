@@ -23,6 +23,7 @@ import { AddGoal } from './pages/add/AddGoal'
 import { AddBudget } from './pages/add/AddBudget'
 import { Summary } from './pages/Summary'
 import { Settings } from './pages/Settings'
+import { Reports } from './pages/Reports'
 
 export default function App() {
   return (
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/reprioritize" element={<Reprioritize />} />
         <Route path="/assistant" element={<AssistantChat />} />
         <Route path="/more" element={<More />} />
+        <Route path="/reports" element={<Reports />} />
       </Routes>
       <BottomNav />
     </div>
