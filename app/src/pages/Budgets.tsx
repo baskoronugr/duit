@@ -7,9 +7,23 @@ import { ProgressBar } from '../components/ProgressBar'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
-import type { BudgetCategory } from '../data/mockData'
+import type { BudgetCategory, Transaction } from '../data/mockData'
+import { budgetsWithDerivedSpent, monthlySpending as computeMonthlySpending, liveInputs } from '../data/aggregates'
 
 const MONTHS = ['Apr 2026', 'May 2026', 'Jun 2026', 'July', 'Aug 2026']
+
+/** Parses a month-switcher label ("Apr 2026") into a year/month0 pair. Labels
+ *  without a year (e.g. "July", the current-month entry) resolve to today. */
+function labelToYearMonth0(label: string): { year: number; month0: number } {
+  const match = label.match(/^([A-Za-z]+)\s+(\d{4})$/)
+  if (!match) {
+    const now = new Date()
+    return { year: now.getFullYear(), month0: now.getMonth() }
+  }
+  const [, monthName, yearStr] = match
+  const parsed = new Date(`${monthName} 1, ${yearStr}`)
+  return { year: Number(yearStr), month0: parsed.getMonth() }
+}
 
 const iconMap: Record<string, LucideIcon> = {
   'shopping-cart': ShoppingCart,
@@ -28,19 +42,17 @@ function statusColor(percent: number) {
 }
 
 export function Budgets() {
-  const { items: budgetCategories } = useCollection<BudgetCategory>('budget')
-  const totalWeight = budgetCategories.reduce((s, c) => s + c.weight, 0)
+  const { items: rawBudgetCategories } = useCollection<BudgetCategory>('budget')
+  const { items: txns } = useCollection<Transaction>('transaction')
+  const totalWeight = rawBudgetCategories.reduce((s, c) => s + c.weight, 0)
   const balanced = totalWeight === 100
   const [month, setMonth] = useState('July')
   const [monthOpen, setMonthOpen] = useState(false)
-  const monthlySpending = {
-    spent: budgetCategories.reduce((s, c) => s + c.spent, 0),
-    budget: budgetCategories.reduce((s, c) => s + c.budget, 0),
-    percent: 0,
-  }
-  monthlySpending.percent = monthlySpending.budget
-    ? Math.round((monthlySpending.spent / monthlySpending.budget) * 100)
-    : 0
+
+  const { year, month0 } = labelToYearMonth0(month)
+  const { fx } = liveInputs()
+  const budgetCategories = budgetsWithDerivedSpent(rawBudgetCategories, txns, fx, year, month0)
+  const monthlySpending = computeMonthlySpending(txns, rawBudgetCategories, fx, year, month0)
 
   return (
     <Screen>
