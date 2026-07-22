@@ -4,6 +4,7 @@ import { Dashboard } from './pages/Dashboard'
 import { QuickAdd } from './pages/QuickAdd'
 import { Accounts } from './pages/Accounts'
 import { Transactions } from './pages/Transactions'
+import { EditTransaction } from './pages/EditTransaction'
 import { Budgets } from './pages/Budgets'
 import { Goals } from './pages/Goals'
 import { Investments } from './pages/Investments'
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="/quick-add" element={<QuickAdd />} />
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/transactions" element={<Transactions />} />
+        <Route path="/transactions/:id/edit" element={<EditTransaction />} />
         <Route path="/income" element={<Income />} />
         <Route path="/subscriptions" element={<Subscriptions />} />
         <Route path="/budgets" element={<Budgets />} />

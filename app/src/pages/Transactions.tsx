@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
@@ -19,6 +20,7 @@ function dayLabel(iso: string): string {
 }
 
 export function Transactions() {
+  const navigate = useNavigate()
   const [owner, setOwner] = useState<Owner>('All')
   const { items } = useCollection<Transaction>('transaction')
 
@@ -124,7 +126,8 @@ export function Transactions() {
             {g.rows.map((t, i) => (
               <div
                 key={t.id}
-                className="flex items-center gap-3 py-3"
+                onClick={() => navigate('/transactions/' + t.id + '/edit')}
+                className="flex cursor-pointer items-center gap-3 py-3"
                 style={i < g.rows.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}
               >
                 <CategoryIcon icon={iconForCategory(t.category)} color={t.categoryColor} />
