@@ -119,17 +119,15 @@ const FALLBACK_CATEGORY_COLOR = '#8E8E99'
 export function monthlySpending(
   txns: Transaction[],
   budgets: BudgetCategory[],
-  // Unused: monthTotals/spentByCategory (below) already resolve live FX internally.
-  // Kept for signature consistency with the other aggregate functions in this module.
-  _fx: FxToIdr,
+  fx: FxToIdr,
   year: number,
   month0: number
 ): MonthlySpending {
-  const { spent } = monthTotals(txns, year, month0)
+  const { spent } = monthTotals(txns, year, month0, fx)
   const budget = budgets.reduce((sum, b) => sum + b.budget, 0)
   const percent = budget > 0 ? Math.round((spent / budget) * 100) : 0
 
-  const byCategory = spentByCategory(txns, year, month0)
+  const byCategory = spentByCategory(txns, year, month0, fx)
   const breakdown: SpendingBreakdownItem[] = Object.entries(byCategory)
     .filter(([, amount]) => amount > 0)
     .map(([name, amount]) => {
@@ -163,7 +161,7 @@ export function budgetsWithDerivedSpent(
   year: number,
   month0: number
 ): BudgetCategory[] {
-  const byCategory = spentByCategory(txns, year, month0)
+  const byCategory = spentByCategory(txns, year, month0, fx)
   return budgets.map((b) => ({ ...b, spent: byCategory[b.name] ?? 0 }))
 }
 

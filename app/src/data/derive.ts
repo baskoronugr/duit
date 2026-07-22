@@ -13,8 +13,7 @@ export function inMonth(dateISO: string, year: number, month0: number): boolean 
   return d.getFullYear() === year && d.getMonth() === month0
 }
 
-export function monthTotals(txns: Transaction[], year: number, month0: number) {
-  const fx = getFxToIdr()
+export function monthTotals(txns: Transaction[], year: number, month0: number, fx: FxToIdr = getFxToIdr()) {
   let spent = 0
   let income = 0
   for (const t of txns) {
@@ -27,8 +26,7 @@ export function monthTotals(txns: Transaction[], year: number, month0: number) {
 }
 
 /** Sum of expense transactions per category name for a given month. */
-export function spentByCategory(txns: Transaction[], year: number, month0: number): Record<string, number> {
-  const fx = getFxToIdr()
+export function spentByCategory(txns: Transaction[], year: number, month0: number, fx: FxToIdr = getFxToIdr()): Record<string, number> {
   const out: Record<string, number> = {}
   for (const t of txns) {
     if (t.type !== 'expense' || !inMonth(t.date, year, month0)) continue

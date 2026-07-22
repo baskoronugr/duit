@@ -260,4 +260,23 @@ describe('monthlySpending / incomeThisMonthIdr / budgetsWithDerivedSpent', () =>
       { ...budgets[2], spent: 0 },
     ])
   })
+
+  it('honors an injected fx map (not the default) when converting a non-IDR transaction', () => {
+    // Custom rate deliberately differs from the default USD:16,250 rate returned by getFxToIdr().
+    const customFx: FxToIdr = { IDR: 1, USD: 20_000, JPY: 100, SGD: 12_000, CNY: 2_200 }
+    const usdTxns: Transaction[] = [
+      txn({ id: 'u1', category: 'Groceries', amount: -10, currency: 'USD', date: '2026-07-10', type: 'expense' }),
+    ]
+    const usdBudgets: BudgetCategory[] = [
+      budget({ id: 'groceries', name: 'Groceries', color: '#2DD4BF', spent: 0, budget: 1_000_000 }),
+    ]
+
+    const spending = monthlySpending(usdTxns, usdBudgets, customFx, 2026, 6)
+    // 10 USD * 20,000 = 200,000 IDR — proves customFx.USD (not the default 16,250) was used.
+    expect(spending.spent).toBe(200_000)
+    expect(spending.breakdown).toEqual([{ name: 'Groceries', color: '#2DD4BF', amount: 200_000, percent: 100 }])
+
+    const derived = budgetsWithDerivedSpent(usdBudgets, usdTxns, customFx, 2026, 6)
+    expect(derived).toEqual([{ ...usdBudgets[0], spent: 200_000 }])
+  })
 })
