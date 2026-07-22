@@ -1,5 +1,7 @@
 node_modules/
 data/
+backups/
 certs/
 .env
 *.log
+log.txt

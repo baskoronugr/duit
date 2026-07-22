@@ -66,7 +66,9 @@ The app is **local-first**: every device holds a full copy of the data and works
 | Telegram bot | Runs **on the PC** (long-polling or webhook via a local tunnel) writing into the same CouchDB | Optional; only works while the PC is on |
 | AI | **Provider-agnostic AI layer.** Vision (receipts): **Google Gemini free tier**. Text (advice/chat): Gemini or **Groq free tier**. Optional paid Claude key. Requires internet at call time; degrades gracefully to manual entry when offline. | $0 by default |
 | FX rates | Free exchange-rate API (e.g. exchangerate.host / Frankfurter), cached locally, manual override | Free |
-| Price feeds | Crypto: CoinGecko free API. Gold: public source + manual override. Stocks/reksadana: manual with staleness reminders | Free where reliable |
+| Price feeds | Crypto: **fetched directly by each phone** from CoinGecko's free API whenever it has internet (not routed through the hub). Gold: public source + manual override. Stocks/reksadana: manual with staleness reminders. | Free where reliable |
+
+**Deliberate exception to "phone is LAN-only":** crypto (and FX rate) lookups are the one other thing, besides AI, that a phone calls out to the open internet for — a direct, unauthenticated read from a public price API, not routed through the PC hub. This was a conscious trade-off (chosen over hub-only fetching or manual-only) to get closer to real-time portfolio growth on the phone. No personal data is sent to CoinGecko/the FX API; it's a one-way price lookup. Everything else about the phone (accounts, transactions, budgets, sync) remains LAN-only as before. If the phone has no internet, price lookups simply fail silently and the last-synced price is shown with a staleness indicator.
 
 ### 3.1 Sync model
 - Each phone reads/writes its **local PouchDB** — instant, works with no network.
@@ -193,13 +195,14 @@ Implementations: **Gemini** (default; free tier, includes vision), **Groq** (opt
 
 ## 7. Security & Privacy
 
-**Chosen posture (v3): local-first, nothing in the cloud.** All data lives on your two phones and your PC. There is **no cloud database and no third party** that can read it — the strongest possible privacy for a free setup. The main exposure surface is (a) your home LAN and (b) whatever you explicitly send to AI.
+**Chosen posture (v3): local-first, nothing in the cloud.** All data lives on your two phones and your PC. There is **no cloud database and no third party** that can read your financial data — the strongest possible privacy for a free setup. The exposure surface is (a) your home LAN for sync, and (b) two narrow, explicit outbound lookups a phone makes directly: **AI** (opt-in, sends the specific item) and **crypto/FX price lookups** (automatic, sends no personal data — just "what's the price of X").
 
 - **No cloud accounts / no sign-up.** Access requires being on the household LAN and having the household's local certificate trusted. An optional per-device passcode/biometric lock guards a lost/borrowed phone.
 - **Data at rest:** lives in each device's local store and the PC's CouchDB file. Recommend enabling OS disk encryption on the PC (BitLocker) and device lock on phones.
-- **Transport:** HTTPS on the LAN via a **locally-generated certificate** (mkcert). The root CA is installed once on each phone; no traffic leaves the home network for sync.
+- **Sync transport:** HTTPS on the LAN via a **locally-generated certificate** (mkcert); the root CA is installed once on each phone. No *financial data* leaves the home network for sync.
+- **Direct phone→internet calls (by design, narrow):** crypto/FX price lookups (CoinGecko, exchange-rate API) go straight from the phone with no financial data attached. AI calls (opt-in) send the specific receipt image/question. Everything else about the phone stays LAN-only.
 - **Telegram (optional):** the bot runs on the PC and only accepts the two linked chat IDs; only active while the PC is on.
-- **Secrets:** AI/FX/price API keys live **only on the PC hub**, never on phones.
+- **Secrets:** the AI key (and any keys the *hub itself* uses) live **only on the PC hub**, never on phones. Price/FX lookups made directly by the phone use public, keyless endpoints.
 - **No banking credentials:** the app never connects to real bank/card accounts; nothing that could move money is stored.
 - **AI is the one thing that leaves the LAN:** using AI sends that specific image/text to Google's *free* Gemini (which may train on it). AI is **opt-in per feature** with a point-of-use disclosure. Off by choice, or use a paid provider, to avoid it. Manual entry never sends anything.
 - **Backups are your responsibility (automated):** because there is no cloud, the PC's master DB is auto-copied to a second location on a schedule; a periodic encrypted export can also go to a USB drive or personal cloud folder if desired.

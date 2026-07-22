@@ -60,6 +60,7 @@ Commit as `baskoro.nugr@gmail.com`; co-author trailer `Claude Opus 4.8 <noreply@
 - **Owners:** Bas / Tere only (filter All/Bas/Tere; "Joint" removed). Active user set via header; sets default owner on new entries.
 - **M0 — sync foundation:** `server/` hub (verified: boots, `/db` CRUD, PouchDB replication local→hub). App PouchDB layer + live sync + status badge + Settings "Sync with PC". `SETUP.md` for Windows.
 - **M1 — all screens on the DB:** every list reads live from PouchDB; every Add flow persists a real, syncing doc; `db.ts` is a generic repository seeding all collections.
+- **Hub storage location configured:** `server/.env` sets `DATA_DIR=./data` (master CouchDB lives in `server/data/`, gitignored) with nightly backup to `server/backups/`. Verified the hub boots and writes its store there. To move the master to an **external drive**, change `DATA_DIR` to the drive path (e.g. `E:/DuitData`) — drive must be mounted while the hub runs; keep `BACKUP_DIR` on a *different* drive.
 
 **NOT YET DONE (next up)**
 - **M2 (recommended next): make derived numbers self-consistent.** Account balances and budget **"spent"** are still *stored* fields, not computed from the transaction ledger. Dashboard hero (net worth / cash / portfolio) and `Summary` still use stored constants from `mockData`, not DB aggregates. Goal `saved` isn't updated by contributions/transfers yet.
@@ -130,6 +131,7 @@ running `node file.js`, or use `javascript_tool` in the browser.
 ## 6. Product decisions (so you don't re-litigate)
 
 - **Free + local only.** No paid services; no Supabase/cloud (explicitly rejected). AI (Gemini free) is the one exception and is opt-in.
+- **Cloud hosting re-evaluated 22 Jul 2026 and declined again.** Options priced out (Cloudant Lite free 1GB, ~$4/mo VPS, Oracle Always Free VM) — all workable since the app is CouchDB-native, but the user chose to **stay local-first** and scale storage via an **external drive** on the hub instead. Don't re-open unless the user asks.
 - **Currencies:** IDR (base), USD, JPY, SGD, CNY — data-driven. IDR/JPY no decimals; USD/SGD/CNY 2.
 - **Budgets & goals** use **weighted % summing to 100**, not tier labels.
 - **Telegram** = quick expense entry only, runs on the PC.
@@ -141,12 +143,29 @@ running `node file.js`, or use `javascript_tool` in the browser.
 
 ## 7. Suggested next actions (in order)
 
-1. **M2 — derive numbers from the ledger:** compute account balances and budget `spent` from transactions; update goal `saved` on contributions; make the dashboard hero + `Summary` use DB aggregates. This makes every number self-consistent as data is added.
-2. Wire **FX rates** (free API + manual override) to replace mock `FX_TO_IDR`.
-3. **Edit/delete** for transactions and other entities in the UI.
-4. **M3:** real monthly/yearly reports.
+**Confirmed direction (22 Jul 2026):** staying **local-first, PC-hub, no cloud**. Cloud
+hosting (Cloudant Lite / VPS / Oracle free VM) was evaluated this session and **declined** —
+storage instead scales by pointing `DATA_DIR` at an external drive. Phone↔PC↔phone sync
+(so each partner sees the other's transactions) is already the built M0/M1 hub model.
+
+1. **M2 — derive numbers from the ledger + portfolio growth (the headline next task).**
+   Two intertwined pieces:
+   - **Self-consistent numbers:** compute account balances and budget `spent` from
+     transactions; update goal `saved` on contributions/transfers; make the dashboard hero
+     (net worth / cash / portfolio) + `Summary` read DB aggregates instead of `mockData`
+     constants.
+   - **Portfolio auto-growth (user-requested):** the app updates its own portfolio value
+     from **live prices** — each phone fetches crypto (CoinGecko) + FX rates directly from
+     public keyless APIs when online (per the PRD v3 edit), caches them, and shows a
+     staleness indicator when offline. Portfolio value = `holdings × live price`, recomputed
+     as prices/holdings change.
+2. **FX rates** — free API (exchangerate.host / Frankfurter) + manual override, replacing
+   mock `FX_TO_IDR` in `derive.ts`. (Shares the price-fetch/cache plumbing with step 1.)
+3. **Edit/delete** for transactions and other entities in the UI (only add + list exist).
+4. **M3:** real monthly/yearly reports from DB data.
 5. **AI (Gemini)** receipt extraction + chat, proxied through the hub; then **Telegram** bot.
-6. Have the user run **`SETUP.md`** on the real PC + phones to bring HTTPS/mDNS/cert/sync fully live.
+6. Run **`SETUP.md`** on the real PC + phones to bring HTTPS/mDNS/cert/sync fully live
+   (and, when ready, repoint `DATA_DIR` to the external drive).
 
 ---
 
