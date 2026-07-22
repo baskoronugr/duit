@@ -1,12 +1,11 @@
 import { ShoppingCart, Coffee, Car, Zap, Home, Heart, Repeat, TrendingUp, Wallet, MoreHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Transaction } from './mockData'
+import { getFxToIdr, type FxToIdr } from './prices'
+import type { CurrencyCode } from './currency'
 
-/** Rough IDR-equivalent for non-IDR amounts (mock FX until the FX feed is wired). */
-const FX_TO_IDR: Record<string, number> = { IDR: 1, USD: 16_250, JPY: 108, SGD: 12_050, CNY: 2_250 }
-
-export function toIdr(amount: number, currency: string): number {
-  return amount * (FX_TO_IDR[currency] ?? 1)
+export function toIdr(amount: number, currency: string, fx: FxToIdr = getFxToIdr()): number {
+  return amount * (fx[currency as CurrencyCode] ?? 1)
 }
 
 export function inMonth(dateISO: string, year: number, month0: number): boolean {
@@ -15,11 +14,12 @@ export function inMonth(dateISO: string, year: number, month0: number): boolean 
 }
 
 export function monthTotals(txns: Transaction[], year: number, month0: number) {
+  const fx = getFxToIdr()
   let spent = 0
   let income = 0
   for (const t of txns) {
     if (!inMonth(t.date, year, month0)) continue
-    const idr = toIdr(t.amount, t.currency)
+    const idr = toIdr(t.amount, t.currency, fx)
     if (t.type === 'income' || idr > 0) income += Math.max(0, idr)
     else if (t.type === 'expense') spent += Math.abs(idr)
   }
@@ -28,10 +28,11 @@ export function monthTotals(txns: Transaction[], year: number, month0: number) {
 
 /** Sum of expense transactions per category name for a given month. */
 export function spentByCategory(txns: Transaction[], year: number, month0: number): Record<string, number> {
+  const fx = getFxToIdr()
   const out: Record<string, number> = {}
   for (const t of txns) {
     if (t.type !== 'expense' || !inMonth(t.date, year, month0)) continue
-    out[t.category] = (out[t.category] ?? 0) + Math.abs(toIdr(t.amount, t.currency))
+    out[t.category] = (out[t.category] ?? 0) + Math.abs(toIdr(t.amount, t.currency, fx))
   }
   return out
 }

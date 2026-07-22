@@ -10,6 +10,16 @@ describe('toIdr', () => {
   it('leaves IDR amounts unchanged', () => {
     expect(toIdr(50_000, 'IDR')).toBe(50_000)
   })
+
+  it('uses an injected FX map instead of the cached/default one when provided', () => {
+    const customFx = { IDR: 1, USD: 20_000, JPY: 1, SGD: 1, CNY: 1 }
+    expect(toIdr(1, 'USD', customFx as never)).toBe(20_000)
+  })
+
+  it('falls back to ×1 for a currency missing from the injected map', () => {
+    const customFx = { IDR: 1, USD: 20_000, JPY: 1, SGD: 1, CNY: 1 }
+    expect(toIdr(5, 'UNKNOWN', customFx as never)).toBe(5)
+  })
 })
 
 describe('monthTotals', () => {
