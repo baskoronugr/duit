@@ -1,0 +1,173 @@
+import type { Account, Transaction, Holding, BudgetCategory } from './mockData'
+import { toIdr, monthTotals, spentByCategory, inMonth } from './derive'
+import { getFxToIdr, getCryptoUsd, CRYPTO_IDS, type FxToIdr } from './prices'
+
+const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
+
+/** Sum of liquid account balances (bank, pocket, emoney, cash), converted to IDR. Excludes credit cards. */
+export function cashOnHandIdr(accounts: Account[], fx: FxToIdr): number {
+  let total = 0
+  for (const a of accounts) {
+    if (!LIQUID_TYPES.includes(a.type)) continue
+    total += toIdr(a.balance, a.currency, fx)
+  }
+  return total
+}
+
+/** Sum of what's owed on credit cards (negative balances), converted to IDR. */
+export function debtIdr(accounts: Account[], fx: FxToIdr): number {
+  let total = 0
+  for (const a of accounts) {
+    if (a.type === 'credit_card' && a.balance < 0) {
+      total += toIdr(Math.abs(a.balance), a.currency, fx)
+    }
+  }
+  return total
+}
+
+export interface HoldingValue {
+  holding: Holding
+  valueIdr: number
+  investedIdr: number
+  gainIdr: number
+  gainPercent: number
+  live: boolean
+}
+
+/**
+ * Values a single holding in IDR. Crypto holdings use a live price when the
+ * resolver has one; otherwise (and for all other asset classes) the stored
+ * currentValue is used.
+ */
+export function holdingValue(
+  h: Holding,
+  fx: FxToIdr,
+  cryptoUsd: (coinId: string) => number | undefined
+): HoldingValue {
+  const investedIdr = toIdr(h.invested, h.priceCurrency, fx)
+
+  let valueIdr: number
+  let live: boolean
+
+  const coinId = h.assetClass === 'Crypto' ? CRYPTO_IDS[h.id] : undefined
+  const livePrice = coinId ? cryptoUsd(coinId) : undefined
+
+  if (h.assetClass === 'Crypto' && coinId && typeof livePrice === 'number') {
+    const nativeUsd = h.quantity * livePrice
+    valueIdr = toIdr(nativeUsd, 'USD', fx)
+    live = true
+  } else {
+    valueIdr = toIdr(h.currentValue, h.priceCurrency, fx)
+    live = false
+  }
+
+  const gainIdr = valueIdr - investedIdr
+  const gainPercent = investedIdr > 0 ? (gainIdr / investedIdr) * 100 : 0
+
+  return { holding: h, valueIdr, investedIdr, gainIdr, gainPercent, live }
+}
+
+export interface PortfolioTotals {
+  currentValueIdr: number
+  investedIdr: number
+  gainIdr: number
+  gainPercent: number
+}
+
+export function portfolioTotals(
+  holdings: Holding[],
+  fx: FxToIdr,
+  cryptoUsd: (coinId: string) => number | undefined
+): PortfolioTotals {
+  let currentValueIdr = 0
+  let investedIdr = 0
+  for (const h of holdings) {
+    const v = holdingValue(h, fx, cryptoUsd)
+    currentValueIdr += v.valueIdr
+    investedIdr += v.investedIdr
+  }
+  const gainIdr = currentValueIdr - investedIdr
+  const gainPercent = investedIdr > 0 ? (gainIdr / investedIdr) * 100 : 0
+  return { currentValueIdr, investedIdr, gainIdr, gainPercent }
+}
+
+export function netWorthIdr(
+  accounts: Account[],
+  holdings: Holding[],
+  fx: FxToIdr,
+  cryptoUsd: (coinId: string) => number | undefined
+): number {
+  return cashOnHandIdr(accounts, fx) - debtIdr(accounts, fx) + portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr
+}
+
+export interface SpendingBreakdownItem {
+  name: string
+  color: string
+  amount: number
+  percent: number
+}
+
+export interface MonthlySpending {
+  spent: number
+  budget: number
+  percent: number
+  breakdown: SpendingBreakdownItem[]
+}
+
+const FALLBACK_CATEGORY_COLOR = '#8E8E99'
+
+export function monthlySpending(
+  txns: Transaction[],
+  budgets: BudgetCategory[],
+  // Unused: monthTotals/spentByCategory (below) already resolve live FX internally.
+  // Kept for signature consistency with the other aggregate functions in this module.
+  _fx: FxToIdr,
+  year: number,
+  month0: number
+): MonthlySpending {
+  const { spent } = monthTotals(txns, year, month0)
+  const budget = budgets.reduce((sum, b) => sum + b.budget, 0)
+  const percent = budget > 0 ? Math.round((spent / budget) * 100) : 0
+
+  const byCategory = spentByCategory(txns, year, month0)
+  const breakdown: SpendingBreakdownItem[] = Object.entries(byCategory)
+    .filter(([, amount]) => amount > 0)
+    .map(([name, amount]) => {
+      const match = budgets.find((b) => b.name === name)
+      return {
+        name,
+        color: match?.color ?? FALLBACK_CATEGORY_COLOR,
+        amount,
+        percent: spent > 0 ? Math.round((amount / spent) * 100) : 0,
+      }
+    })
+    .sort((a, b) => b.amount - a.amount)
+
+  return { spent, budget, percent, breakdown }
+}
+
+export function incomeThisMonthIdr(txns: Transaction[], fx: FxToIdr, year: number, month0: number): number {
+  let total = 0
+  for (const t of txns) {
+    if (t.type !== 'income' || !inMonth(t.date, year, month0)) continue
+    total += toIdr(t.amount, t.currency, fx)
+  }
+  return total
+}
+
+/** Returns budgets with `spent` overridden by ledger-derived per-category totals for the given month. */
+export function budgetsWithDerivedSpent(
+  budgets: BudgetCategory[],
+  txns: Transaction[],
+  fx: FxToIdr,
+  year: number,
+  month0: number
+): BudgetCategory[] {
+  const byCategory = spentByCategory(txns, year, month0)
+  return budgets.map((b) => ({ ...b, spent: byCategory[b.name] ?? 0 }))
+}
+
+/** The only function that touches the live price services — pages call this to get current fx + crypto inputs. */
+export function liveInputs(): { fx: FxToIdr; cryptoUsd: (coinId: string) => number | undefined } {
+  return { fx: getFxToIdr(), cryptoUsd: (id: string) => getCryptoUsd(id) }
+}
