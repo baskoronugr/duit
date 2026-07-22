@@ -6,15 +6,18 @@ import App from './App.tsx'
 import { ThemeProvider } from './theme/ThemeContext.tsx'
 import { ProfileProvider } from './theme/ProfileContext.tsx'
 import { SyncProvider } from './data/SyncContext.tsx'
+import { PricesProvider } from './data/PricesContext.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <ProfileProvider>
         <SyncProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+          <PricesProvider>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </PricesProvider>
         </SyncProvider>
       </ProfileProvider>
     </ThemeProvider>
