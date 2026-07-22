@@ -1,0 +1,80 @@
+import { describe, it, expect } from 'vitest'
+import { toIdr, monthTotals } from './derive'
+import type { Transaction } from './mockData'
+
+describe('toIdr', () => {
+  it('converts USD to IDR using the mock FX rate', () => {
+    expect(toIdr(10, 'USD')).toBe(10 * 16_250)
+  })
+
+  it('leaves IDR amounts unchanged', () => {
+    expect(toIdr(50_000, 'IDR')).toBe(50_000)
+  })
+})
+
+describe('monthTotals', () => {
+  const txns: Transaction[] = [
+    {
+      id: 't1',
+      merchant: 'Superindo',
+      category: 'Groceries',
+      categoryColor: '#2DD4BF',
+      account: 'BCA Utama',
+      amount: -100_000,
+      currency: 'IDR',
+      date: '2026-07-01',
+      owner: 'Bas',
+      source: 'manual',
+      type: 'expense',
+    },
+    {
+      id: 't2',
+      merchant: 'Coffee Shop',
+      category: 'Dining',
+      categoryColor: '#F59E0B',
+      account: 'BCA Utama',
+      amount: -10,
+      currency: 'USD',
+      date: '2026-07-05',
+      owner: 'Bas',
+      source: 'manual',
+      type: 'expense',
+    },
+    {
+      id: 't3',
+      merchant: 'Salary',
+      category: 'Income',
+      categoryColor: '#22C55E',
+      account: 'BCA Utama',
+      amount: 500_000,
+      currency: 'IDR',
+      date: '2026-07-10',
+      owner: 'Tere',
+      source: 'manual',
+      type: 'income',
+    },
+    {
+      id: 't4',
+      merchant: 'Out of range',
+      category: 'Groceries',
+      categoryColor: '#2DD4BF',
+      account: 'BCA Utama',
+      amount: -999_999,
+      currency: 'IDR',
+      date: '2026-06-15',
+      owner: 'Bas',
+      source: 'manual',
+      type: 'expense',
+    },
+  ]
+
+  it('sums spent and income for the given month, ignoring other months', () => {
+    // spent: 100_000 (IDR) + 162_500 (10 USD * 16_250) = 262_500
+    // income: 500_000
+    expect(monthTotals(txns, 2026, 6)).toEqual({ spent: 262_500, income: 500_000 })
+  })
+
+  it('returns zero totals for a month with no transactions', () => {
+    expect(monthTotals(txns, 2025, 0)).toEqual({ spent: 0, income: 0 })
+  })
+})
