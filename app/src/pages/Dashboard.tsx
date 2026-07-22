@@ -11,7 +11,34 @@ import { CategoryIcon } from '../components/CategoryIcon'
 import { formatAmount } from '../data/currency'
 import { useProfile } from '../theme/ProfileContext'
 import { useCollection } from '../data/useCollection'
-import { netWorth, monthlySpending, accounts, goals, portfolio, cashOnHand, debtTotal, type Transaction, type Subscription } from '../data/mockData'
+import {
+  netWorth as netWorthMeta,
+  monthlySpending as spendingHistory,
+  goals,
+  cashOnHand,
+  type Account,
+  type Transaction,
+  type Holding,
+  type BudgetCategory,
+  type Subscription,
+} from '../data/mockData'
+import {
+  cashOnHandIdr,
+  debtIdr,
+  portfolioTotals,
+  netWorthIdr,
+  monthlySpending,
+  liveInputs,
+  type MonthlySpending,
+} from '../data/aggregates'
+import { usePrices } from '../data/PricesContext'
+
+const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
+
+function formatFxDate(fetchedAt: number | null, fallback: string): string {
+  if (!fetchedAt) return fallback
+  return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
 
 function Hidden({ children, revealed }: { children: React.ReactNode; revealed: boolean }) {
   return (
@@ -42,9 +69,29 @@ const quickActions = [
 export function Dashboard() {
   const [owner, setOwner] = useState<Owner>('All')
   const [revealed, setRevealed] = useState(false)
-  const card = accounts.find((a) => a.type === 'credit_card')!
-  const trendPoints = monthlySpending.trend
-    .map((v, i) => `${(i / (monthlySpending.trend.length - 1)) * 100},${20 - v}`)
+
+  const { items: accounts } = useCollection<Account>('account')
+  const { items: txns } = useCollection<Transaction>('transaction')
+  const { items: holdings } = useCollection<Holding>('holding')
+  const { items: budgets } = useCollection<BudgetCategory>('budget')
+  const { meta } = usePrices() // subscribe so the page re-renders when live prices refresh
+  const { fx, cryptoUsd } = liveInputs()
+
+  const now = new Date()
+  const y = now.getFullYear()
+  const m0 = now.getMonth()
+
+  const port = portfolioTotals(holdings, fx, cryptoUsd)
+  const spend = monthlySpending(txns, budgets, fx, y, m0)
+  const nwValue = netWorthIdr(accounts, holdings, fx, cryptoUsd)
+  const cashValue = cashOnHandIdr(accounts, fx)
+  const debtValue = debtIdr(accounts, fx)
+  const accountsCount = accounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
+  const card = accounts.find((a) => a.type === 'credit_card')
+  const fxLabel = formatFxDate(meta.fetchedAt, netWorthMeta.fxDate)
+
+  const trendPoints = spendingHistory.trend
+    .map((v, i) => `${(i / (spendingHistory.trend.length - 1)) * 100},${20 - v}`)
     .join(' ')
 
   return (
@@ -55,7 +102,18 @@ export function Dashboard() {
         <OwnerFilter value={owner} onChange={setOwner} />
 
         <div className="mt-5">
-          <HeroCarousel revealed={revealed} />
+          <HeroCarousel
+            revealed={revealed}
+            netWorthValue={nwValue}
+            fxLabel={fxLabel}
+            cashValue={cashValue}
+            accountsCount={accountsCount}
+            portfolioValue={port.currentValueIdr}
+            portfolioGain={port.gainIdr}
+            portfolioGainPercent={port.gainPercent}
+            debtValue={debtValue}
+            nextDue={card?.dueDate ?? '—'}
+          />
         </div>
 
         <div className="mt-5 flex justify-between px-1.5">
@@ -78,33 +136,35 @@ export function Dashboard() {
           ))}
         </div>
 
-        <SpendingCard trendPoints={trendPoints} />
+        <SpendingCard trendPoints={trendPoints} spend={spend} />
         <AtRiskCard />
 
         {/* Credit card */}
-        <Surface className="mt-4">
-          <div className="flex items-baseline justify-between">
-            <div className="text-[14px] font-bold">Credit card</div>
-            <div className="text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
-              due {card.dueDate}
+        {card && (
+          <Surface className="mt-4">
+            <div className="flex items-baseline justify-between">
+              <div className="text-[14px] font-bold">Credit card</div>
+              <div className="text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
+                due {card.dueDate}
+              </div>
             </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline justify-between">
-            <div className="text-[12.5px]" style={{ color: 'var(--text-2)' }}>
-              {card.name} · {card.masked}
+            <div className="mt-2.5 flex items-baseline justify-between">
+              <div className="text-[12.5px]" style={{ color: 'var(--text-2)' }}>
+                {card.name} · {card.masked}
+              </div>
+              <div className="text-[15px] font-bold tnum" style={{ color: '#F87171' }}>
+                {formatAmount(card.balance, card.currency)}
+              </div>
             </div>
-            <div className="text-[15px] font-bold tnum" style={{ color: '#F87171' }}>
-              {formatAmount(card.balance, card.currency)}
+            <div className="mt-2.5">
+              <ProgressBar percent={(Math.abs(card.balance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
             </div>
-          </div>
-          <div className="mt-2.5">
-            <ProgressBar percent={(Math.abs(card.balance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
-          </div>
-          <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
-            <div>{Math.round((Math.abs(card.balance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, card.currency)} limit</div>
-            <div>available {formatAmount(card.creditLimit! - Math.abs(card.balance), card.currency)}</div>
-          </div>
-        </Surface>
+            <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
+              <div>{Math.round((Math.abs(card.balance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, card.currency)} limit</div>
+              <div>available {formatAmount(card.creditLimit! - Math.abs(card.balance), card.currency)}</div>
+            </div>
+          </Surface>
+        )}
 
         <RenewalsCard />
 
@@ -128,15 +188,15 @@ export function Dashboard() {
             <div className="flex-1">
               <div className="text-[13px] font-bold">Portfolio</div>
               <div className="text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
-                ≈ {formatAmount(portfolio.currentValue, 'IDR')}
+                ≈ {formatAmount(port.currentValueIdr, 'IDR')}
               </div>
             </div>
             <div className="text-right">
               <div className="text-[13px] font-bold tnum" style={{ color: '#34D399' }}>
-                +{formatAmount(portfolio.gain, 'IDR')}
+                +{formatAmount(port.gainIdr, 'IDR')}
               </div>
               <div className="text-[10.5px] tnum" style={{ color: '#34D399' }}>
-                ↑ {portfolio.gainPercent}%
+                ↑ {port.gainPercent.toFixed(1)}%
               </div>
             </div>
           </Surface>
@@ -169,7 +229,23 @@ export function Dashboard() {
 
       {/* --- Desktop 3-column reflow --- */}
       <div className="hidden lg:block">
-        <DesktopDashboard owner={owner} setOwner={setOwner} trendPoints={trendPoints} card={card} revealed={revealed} />
+        <DesktopDashboard
+          owner={owner}
+          setOwner={setOwner}
+          trendPoints={trendPoints}
+          card={card}
+          revealed={revealed}
+          spend={spend}
+          netWorthValue={nwValue}
+          fxLabel={fxLabel}
+          cashValue={cashValue}
+          accountsCount={accountsCount}
+          portfolioValue={port.currentValueIdr}
+          portfolioGain={port.gainIdr}
+          portfolioGainPercent={port.gainPercent}
+          debtValue={debtValue}
+          nextDue={card?.dueDate ?? '—'}
+        />
       </div>
     </Screen>
   )
@@ -212,7 +288,31 @@ function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon,
   )
 }
 
-function HeroCarousel({ revealed }: { revealed: boolean }) {
+interface HeroCarouselProps {
+  revealed: boolean
+  netWorthValue: number
+  fxLabel: string
+  cashValue: number
+  accountsCount: number
+  portfolioValue: number
+  portfolioGain: number
+  portfolioGainPercent: number
+  debtValue: number
+  nextDue: string
+}
+
+function HeroCarousel({
+  revealed,
+  netWorthValue,
+  fxLabel,
+  cashValue,
+  accountsCount,
+  portfolioValue,
+  portfolioGain,
+  portfolioGainPercent,
+  debtValue,
+  nextDue,
+}: HeroCarouselProps) {
   return (
     <Carousel>
       {[
@@ -220,10 +320,10 @@ function HeroCarousel({ revealed }: { revealed: boolean }) {
           key="nw"
           revealed={revealed}
           label="Net worth"
-          amount={formatAmount(netWorth.idr, 'IDR')}
-          sub={`≈ consolidated in IDR · FX ${netWorth.fxDate}`}
+          amount={formatAmount(netWorthValue, 'IDR')}
+          sub={`≈ consolidated in IDR · FX ${fxLabel}`}
           footLabel="Accounts + investments − debts"
-          badge={`↑ ${netWorth.changePercent}% vs Jun`}
+          badge={`↑ ${netWorthMeta.changePercent}% vs Jun`}
           gradient="linear-gradient(140deg,#B44CF6,#7C3AED)"
           icon={TrendingUp}
         />,
@@ -231,8 +331,8 @@ function HeroCarousel({ revealed }: { revealed: boolean }) {
           key="cash"
           revealed={revealed}
           label="Cash on hand"
-          amount={formatAmount(cashOnHand.idr, 'IDR')}
-          sub={`liquid across ${cashOnHand.accountsCount} accounts`}
+          amount={formatAmount(cashValue, 'IDR')}
+          sub={`liquid across ${accountsCount} accounts`}
           footLabel="Banks + e-money + cash"
           badge={`↑ ${cashOnHand.changePercent}% vs Jun`}
           gradient="linear-gradient(140deg,#2DD4BF,#0EA5A0)"
@@ -242,10 +342,10 @@ function HeroCarousel({ revealed }: { revealed: boolean }) {
           key="port"
           revealed={revealed}
           label="Portfolio"
-          amount={`≈ ${formatAmount(portfolio.currentValue, 'IDR')}`}
+          amount={`≈ ${formatAmount(portfolioValue, 'IDR')}`}
           sub="gold · stocks · reksadana · crypto"
-          footLabel={`+${formatAmount(portfolio.gain, 'IDR')} all-time`}
-          badge={`↑ ${portfolio.gainPercent}%`}
+          footLabel={`+${formatAmount(portfolioGain, 'IDR')} all-time`}
+          badge={`↑ ${portfolioGainPercent.toFixed(1)}%`}
           gradient="linear-gradient(140deg,#F6A93B,#EA7317)"
           icon={TrendingUp}
         />,
@@ -253,9 +353,9 @@ function HeroCarousel({ revealed }: { revealed: boolean }) {
           key="debt"
           revealed={revealed}
           label="Total owed"
-          amount={formatAmount(debtTotal.idr, 'IDR')}
+          amount={formatAmount(debtValue, 'IDR')}
           sub="credit cards + loans"
-          footLabel={`next due ${debtTotal.nextDue}`}
+          footLabel={`next due ${nextDue}`}
           badge="Pay bills"
           gradient="linear-gradient(140deg,#F87171,#DC2626)"
           icon={CreditCard}
@@ -265,31 +365,31 @@ function HeroCarousel({ revealed }: { revealed: boolean }) {
   )
 }
 
-function SpendingCard({ trendPoints }: { trendPoints: string }) {
+function SpendingCard({ trendPoints, spend }: { trendPoints: string; spend: MonthlySpending }) {
   return (
     <Surface className="mt-[22px]">
       <div className="flex items-baseline justify-between">
         <div className="text-[14px] font-bold">July spending</div>
         <div className="text-[11.5px] tnum" style={{ color: 'var(--text-3)' }}>
-          {monthlySpending.percent}% of budget
+          {spend.percent}% of budget
         </div>
       </div>
       <div className="mt-2.5 flex items-baseline gap-2">
-        <div className="text-[22px] font-extrabold tnum">{formatAmount(monthlySpending.spent, 'IDR')}</div>
+        <div className="text-[22px] font-extrabold tnum">{formatAmount(spend.spent, 'IDR')}</div>
         <div className="text-[12px] tnum" style={{ color: 'var(--text-3)' }}>
-          of {formatAmount(monthlySpending.budget, 'IDR')}
+          of {formatAmount(spend.budget, 'IDR')}
         </div>
       </div>
       <div className="mt-3">
-        <GradientProgressBar percent={monthlySpending.percent} />
+        <GradientProgressBar percent={spend.percent} />
       </div>
       <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
-        {monthlySpending.breakdown.map((b) => (
+        {spend.breakdown.map((b) => (
           <div key={b.name} style={{ width: `${b.percent}%`, background: b.color }} />
         ))}
       </div>
       <div className="mt-3 flex flex-col gap-2 text-xs">
-        {monthlySpending.breakdown.slice(0, 3).map((b) => (
+        {spend.breakdown.slice(0, 3).map((b) => (
           <div key={b.name} className="flex items-center gap-2">
             <div className="h-2 w-2 shrink-0 rounded-full" style={{ background: b.color }} />
             <div style={{ color: 'var(--text-2)' }}>{b.name}</div>
@@ -306,7 +406,7 @@ function SpendingCard({ trendPoints }: { trendPoints: string }) {
             vs June
           </div>
           <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: '#34D399' }}>
-            ↓ {Math.abs(monthlySpending.vsLastMonthPercent)}%
+            ↓ {Math.abs(spendingHistory.vsLastMonthPercent)}%
           </div>
         </div>
         <div className="flex-1 rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
@@ -314,7 +414,7 @@ function SpendingCard({ trendPoints }: { trendPoints: string }) {
             vs Jul 2025
           </div>
           <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: '#F87171' }}>
-            ↑ {monthlySpending.vsLastYearPercent}%
+            ↑ {spendingHistory.vsLastYearPercent}%
           </div>
         </div>
         <div className="flex-[1.4] rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
@@ -454,13 +554,24 @@ function DesktopDashboard({
   setOwner,
   trendPoints,
   revealed,
+  spend,
+  netWorthValue,
+  fxLabel,
+  cashValue,
+  accountsCount,
+  portfolioValue,
+  portfolioGain,
+  portfolioGainPercent,
+  debtValue,
+  nextDue,
 }: {
   owner: Owner
   setOwner: (o: Owner) => void
   trendPoints: string
-  card: (typeof accounts)[number]
+  card: Account | undefined
   revealed: boolean
-}) {
+  spend: MonthlySpending
+} & Omit<HeroCarouselProps, 'revealed'>) {
   const { active } = useProfile()
   return (
     <>
@@ -478,11 +589,22 @@ function DesktopDashboard({
 
       <div className="mt-6 grid grid-cols-3 gap-5">
         <div className="col-span-1 flex flex-col gap-5">
-          <HeroCarousel revealed={revealed} />
+          <HeroCarousel
+            revealed={revealed}
+            netWorthValue={netWorthValue}
+            fxLabel={fxLabel}
+            cashValue={cashValue}
+            accountsCount={accountsCount}
+            portfolioValue={portfolioValue}
+            portfolioGain={portfolioGain}
+            portfolioGainPercent={portfolioGainPercent}
+            debtValue={debtValue}
+            nextDue={nextDue}
+          />
           <AtRiskCard />
         </div>
         <div className="col-span-1 flex flex-col gap-5">
-          <SpendingCard trendPoints={trendPoints} />
+          <SpendingCard trendPoints={trendPoints} spend={spend} />
         </div>
         <div className="col-span-1 flex flex-col gap-5">
           <RenewalsCard />

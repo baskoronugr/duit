@@ -4,22 +4,30 @@ import { Screen, Surface } from '../components/Screen'
 import { ProgressBar } from '../components/ProgressBar'
 import { formatAmount } from '../data/currency'
 import {
-  netWorth,
-  cashOnHand,
-  portfolio,
-  debtTotal,
-  incomeThisMonth,
-  monthlySpending,
+  netWorth as netWorthMeta,
   budgetCategories,
   goals,
   subscriptions,
-  accounts,
+  type Account,
+  type Transaction,
+  type Holding,
+  type BudgetCategory,
 } from '../data/mockData'
+import { useCollection } from '../data/useCollection'
+import {
+  cashOnHandIdr,
+  debtIdr,
+  portfolioTotals,
+  netWorthIdr,
+  monthlySpending,
+  incomeThisMonthIdr,
+  liveInputs,
+} from '../data/aggregates'
+import { usePrices } from '../data/PricesContext'
 
-const assets = cashOnHand.idr + portfolio.currentValue
-const liabilities = debtTotal.idr
+const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
+
 const savingsThisMonth = 7_500_000
-const netCashFlow = incomeThisMonth.idr - monthlySpending.spent
 const subsMonthly = subscriptions.reduce((s, x) => s + (x.currency === 'IDR' ? x.amount : x.amount * 16_250), 0)
 
 const nwTrend = [188, 196, 201, 208, 214, 224] // last 6 months, jt
@@ -51,6 +59,28 @@ function StatTile({ label, value, sub, color }: { label: string; value: string; 
 }
 
 export function Summary() {
+  const { items: accounts } = useCollection<Account>('account')
+  const { items: txns } = useCollection<Transaction>('transaction')
+  const { items: holdings } = useCollection<Holding>('holding')
+  const { items: budgets } = useCollection<BudgetCategory>('budget')
+  usePrices() // subscribe so the page re-renders when live prices refresh
+  const { fx, cryptoUsd } = liveInputs()
+
+  const now = new Date()
+  const y = now.getFullYear()
+  const m0 = now.getMonth()
+
+  const port = portfolioTotals(holdings, fx, cryptoUsd)
+  const spend = monthlySpending(txns, budgets, fx, y, m0)
+  const cashValue = cashOnHandIdr(accounts, fx)
+  const liabilities = debtIdr(accounts, fx)
+  const assets = cashValue + port.currentValueIdr
+  const nwValue = netWorthIdr(accounts, holdings, fx, cryptoUsd)
+  const incomeValue = incomeThisMonthIdr(txns, fx, y, m0)
+  const netCashFlow = incomeValue - spend.spent
+  const accountsCount = accounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
+  const nextDue = accounts.find((a) => a.type === 'credit_card')?.dueDate ?? '—'
+
   const budgetTotal = budgetCategories.reduce((s, c) => s + c.budget, 0)
   const budgetSpent = budgetCategories.reduce((s, c) => s + c.spent, 0)
   const goalsSaved = goals.reduce((s, g) => s + g.saved, 0)
@@ -79,9 +109,9 @@ export function Summary() {
       {/* Net worth composition */}
       <SectionTitle>Net worth</SectionTitle>
       <Surface className="mt-2">
-        <div className="text-[28px] font-extrabold tracking-[-0.5px] tnum">{formatAmount(netWorth.idr, 'IDR')}</div>
+        <div className="text-[28px] font-extrabold tracking-[-0.5px] tnum">{formatAmount(nwValue, 'IDR')}</div>
         <div className="mt-1 flex items-center gap-1.5 text-[11.5px]" style={{ color: '#34D399' }}>
-          <TrendingUp size={13} strokeWidth={2.2} /> +{netWorth.changePercent}% vs June
+          <TrendingUp size={13} strokeWidth={2.2} /> +{netWorthMeta.changePercent}% vs June
         </div>
         {/* asset vs liability bar */}
         <div className="mt-3 flex h-3 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
@@ -115,8 +145,8 @@ export function Summary() {
       {/* This month cash flow */}
       <SectionTitle>This month</SectionTitle>
       <div className="mt-2 flex gap-2.5">
-        <StatTile label="Income" value={formatAmount(incomeThisMonth.idr, 'IDR')} color="#34D399" />
-        <StatTile label="Spending" value={formatAmount(monthlySpending.spent, 'IDR')} color="#F87171" />
+        <StatTile label="Income" value={formatAmount(incomeValue, 'IDR')} color="#34D399" />
+        <StatTile label="Spending" value={formatAmount(spend.spent, 'IDR')} color="#F87171" />
         <StatTile label="Saved" value={formatAmount(savingsThisMonth, 'IDR')} color="#B79AF8" />
       </div>
       <Surface className="mt-2.5 flex items-center gap-3">
@@ -141,9 +171,9 @@ export function Summary() {
       {/* Where money is */}
       <SectionTitle>Where the money is</SectionTitle>
       <Surface className="mt-2 !px-[18px] !py-1">
-        <BreakdownRow icon={Wallet} color="#34D399" label="Cash & accounts" sub={`${cashOnHand.accountsCount} accounts`} value={formatAmount(cashOnHand.idr, 'IDR')} />
-        <BreakdownRow icon={TrendingUp} color="#F6A93B" label="Investments" sub={`+${formatAmount(portfolio.gain, 'IDR')} (${portfolio.gainPercent}%)`} value={formatAmount(portfolio.currentValue, 'IDR')} />
-        <BreakdownRow icon={CreditCard} color="#F87171" label="Credit card debt" sub={`due ${debtTotal.nextDue}`} value={`−${formatAmount(debtTotal.idr, 'IDR')}`} valueColor="#F87171" last />
+        <BreakdownRow icon={Wallet} color="#34D399" label="Cash & accounts" sub={`${accountsCount} accounts`} value={formatAmount(cashValue, 'IDR')} />
+        <BreakdownRow icon={TrendingUp} color="#F6A93B" label="Investments" sub={`+${formatAmount(port.gainIdr, 'IDR')} (${port.gainPercent.toFixed(1)}%)`} value={formatAmount(port.currentValueIdr, 'IDR')} />
+        <BreakdownRow icon={CreditCard} color="#F87171" label="Credit card debt" sub={`due ${nextDue}`} value={`−${formatAmount(liabilities, 'IDR')}`} valueColor="#F87171" last />
       </Surface>
 
       {/* Budget adherence */}
