@@ -19,7 +19,7 @@ export function monthTotals(txns: Transaction[], year: number, month0: number, f
   for (const t of txns) {
     if (!inMonth(t.date, year, month0)) continue
     const idr = toIdr(t.amount, t.currency, fx)
-    if (t.type === 'income' || idr > 0) income += Math.max(0, idr)
+    if (t.type === 'income') income += Math.max(0, idr)
     else if (t.type === 'expense') spent += Math.abs(idr)
   }
   return { spent, income }

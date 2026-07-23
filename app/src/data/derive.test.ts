@@ -87,4 +87,25 @@ describe('monthTotals', () => {
   it('returns zero totals for a month with no transactions', () => {
     expect(monthTotals(txns, 2025, 0)).toEqual({ spent: 0, income: 0 })
   })
+
+  it('does not count a positive-amount transfer as income or spending', () => {
+    const withTransfer: Transaction[] = [
+      ...txns,
+      {
+        id: 't5',
+        merchant: 'To savings pocket',
+        category: 'Transfer',
+        categoryColor: '#8E8E99',
+        account: 'BCA Utama',
+        amount: 250_000,
+        currency: 'IDR',
+        date: '2026-07-12',
+        owner: 'Bas',
+        source: 'manual',
+        type: 'transfer',
+      },
+    ]
+    // Same totals as without the transfer — it contributes 0 to both income and spent.
+    expect(monthTotals(withTransfer, 2026, 6)).toEqual({ spent: 262_500, income: 500_000 })
+  })
 })

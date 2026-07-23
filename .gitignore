@@ -29,3 +29,6 @@ supabase/.temp/
 app/node_modules/
 app/dist/
 app/dev-dist/
+
+# SDD scratch
+.superpowers/

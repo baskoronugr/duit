@@ -9,6 +9,7 @@ import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
 import type { BudgetCategory, Transaction } from '../data/mockData'
 import { budgetsWithDerivedSpent, monthlySpending as computeMonthlySpending, liveInputs } from '../data/aggregates'
+import { usePrices } from '../data/PricesContext'
 
 const MONTHS = ['Apr 2026', 'May 2026', 'Jun 2026', 'July', 'Aug 2026']
 
@@ -44,6 +45,7 @@ function statusColor(percent: number) {
 export function Budgets() {
   const { items: rawBudgetCategories } = useCollection<BudgetCategory>('budget')
   const { items: txns } = useCollection<Transaction>('transaction')
+  usePrices() // subscribe so the page re-renders when live prices refresh
   const totalWeight = rawBudgetCategories.reduce((s, c) => s + c.weight, 0)
   const balanced = totalWeight === 100
   const [month, setMonth] = useState('July')
@@ -136,7 +138,7 @@ export function Budgets() {
 
       <Surface className="mt-4 !px-[18px] !py-1.5">
         {budgetCategories.map((c, i) => {
-          const percent = Math.round((c.spent / c.budget) * 100)
+          const percent = c.budget > 0 ? Math.round((c.spent / c.budget) * 100) : 0
           const color = statusColor(percent)
           const Icon = iconMap[c.icon] ?? MoreHorizontal
           const over = c.spent > c.budget

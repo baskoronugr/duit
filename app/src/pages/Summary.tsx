@@ -5,7 +5,6 @@ import { ProgressBar } from '../components/ProgressBar'
 import { formatAmount } from '../data/currency'
 import {
   netWorth as netWorthMeta,
-  budgetCategories,
   goals,
   subscriptions,
   type Account,
@@ -21,14 +20,15 @@ import {
   netWorthIdr,
   monthlySpending,
   incomeThisMonthIdr,
+  budgetsWithDerivedSpent,
   liveInputs,
 } from '../data/aggregates'
+import { toIdr } from '../data/derive'
 import { usePrices } from '../data/PricesContext'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
 
 const savingsThisMonth = 7_500_000
-const subsMonthly = subscriptions.reduce((s, x) => s + (x.currency === 'IDR' ? x.amount : x.amount * 16_250), 0)
 
 const nwTrend = [188, 196, 201, 208, 214, 224] // last 6 months, jt
 
@@ -81,12 +81,17 @@ export function Summary() {
   const accountsCount = accounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
   const nextDue = accounts.find((a) => a.type === 'credit_card')?.dueDate ?? '—'
 
-  const budgetTotal = budgetCategories.reduce((s, c) => s + c.budget, 0)
-  const budgetSpent = budgetCategories.reduce((s, c) => s + c.spent, 0)
+  const derivedBudgets = budgetsWithDerivedSpent(budgets, txns, fx, y, m0)
+  const budgetTotal = derivedBudgets.reduce((s, c) => s + c.budget, 0)
+  const budgetSpent = derivedBudgets.reduce((s, c) => s + c.spent, 0)
   const goalsSaved = goals.reduce((s, g) => s + g.saved, 0)
   const goalsTarget = goals.reduce((s, g) => s + g.target, 0)
   const maxTrend = Math.max(...nwTrend)
   const minTrend = Math.min(...nwTrend)
+  const subsMonthly = subscriptions.reduce((s, x) => s + toIdr(x.amount, x.currency, fx), 0)
+  const assetLiabDenom = assets + liabilities
+  const assetPct = assetLiabDenom > 0 ? (assets / assetLiabDenom) * 100 : 0
+  const liabilityPct = assetLiabDenom > 0 ? (liabilities / assetLiabDenom) * 100 : 0
 
   return (
     <Screen>
@@ -115,8 +120,8 @@ export function Summary() {
         </div>
         {/* asset vs liability bar */}
         <div className="mt-3 flex h-3 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
-          <div style={{ width: `${(assets / (assets + liabilities)) * 100}%`, background: '#34D399' }} />
-          <div style={{ width: `${(liabilities / (assets + liabilities)) * 100}%`, background: '#F87171' }} />
+          <div style={{ width: `${assetPct}%`, background: '#34D399' }} />
+          <div style={{ width: `${liabilityPct}%`, background: '#F87171' }} />
         </div>
         <div className="mt-2 flex justify-between text-[11px]">
           <div className="flex items-center gap-1.5" style={{ color: 'var(--text-2)' }}>
@@ -186,11 +191,11 @@ export function Summary() {
           </div>
         </div>
         <div className="mt-2">
-          <ProgressBar percent={(budgetSpent / budgetTotal) * 100} color="#B44CF6" height={8} />
+          <ProgressBar percent={budgetTotal > 0 ? (budgetSpent / budgetTotal) * 100 : 0} color="#B44CF6" height={8} />
         </div>
         <div className="mt-3 flex flex-col gap-2">
-          {budgetCategories.slice(0, 4).map((c) => {
-            const pct = Math.round((c.spent / c.budget) * 100)
+          {derivedBudgets.slice(0, 4).map((c) => {
+            const pct = c.budget > 0 ? Math.round((c.spent / c.budget) * 100) : 0
             const col = pct >= 100 ? '#F87171' : pct >= 80 ? '#F59E0B' : '#34D399'
             return (
               <div key={c.id} className="flex items-center gap-2 text-[11.5px]">
@@ -231,7 +236,7 @@ export function Summary() {
       <SectionTitle>By owner</SectionTitle>
       <Surface className="mt-2 !px-[18px] !py-1">
         {(['Bas', 'Tere'] as const).map((o, i, arr) => {
-          const bal = accounts.filter((a) => a.owner === o && a.type !== 'credit_card').reduce((s, a) => s + (a.currency === 'IDR' ? a.balance : a.balance * 16_250), 0)
+          const bal = accounts.filter((a) => a.owner === o && a.type !== 'credit_card').reduce((s, a) => s + toIdr(a.balance, a.currency, fx), 0)
           return (
             <BreakdownRow
               key={o}

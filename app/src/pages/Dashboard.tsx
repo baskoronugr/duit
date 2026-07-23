@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, Camera, Repeat, MoreHorizontal, ShoppingCart, Coffee, Car, TrendingUp, Wallet, Landmark, CreditCard, BarChart3 } from 'lucide-react'
+import { Plus, Camera, Repeat, MoreHorizontal, ShoppingCart, Coffee, Car, Zap, Home, Heart, TrendingUp, Wallet, Landmark, CreditCard, BarChart3 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { ProfileHeader } from '../components/ProfileHeader'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
@@ -28,12 +29,32 @@ import {
   portfolioTotals,
   netWorthIdr,
   monthlySpending,
+  budgetsWithDerivedSpent,
   liveInputs,
   type MonthlySpending,
 } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
+
+const BUDGET_ICON: Record<string, LucideIcon> = {
+  'shopping-cart': ShoppingCart,
+  utensils: Coffee,
+  car: Car,
+  repeat: Zap,
+  home: Home,
+  'heart-pulse': Heart,
+  'more-horizontal': MoreHorizontal,
+}
+
+interface AtRiskItem {
+  id: string
+  name: string
+  percent: number
+  color: string
+  icon: LucideIcon
+  overAmountIdr: number
+}
 
 function formatFxDate(fetchedAt: number | null, fallback: string): string {
   if (!fetchedAt) return fallback
@@ -53,11 +74,6 @@ function Hidden({ children, revealed }: { children: React.ReactNode; revealed: b
     </span>
   )
 }
-
-const atRisk = [
-  { name: 'Dining', percent: 92, color: '#F59E0B', icon: Coffee, note: null },
-  { name: 'Transport', percent: 104, color: '#F87171', icon: Car, note: 'over Rp 120.000' },
-]
 
 const quickActions = [
   { label: 'Add', icon: Plus, to: '/add', hero: true },
@@ -83,6 +99,18 @@ export function Dashboard() {
 
   const port = portfolioTotals(holdings, fx, cryptoUsd)
   const spend = monthlySpending(txns, budgets, fx, y, m0)
+  const atRisk: AtRiskItem[] = budgetsWithDerivedSpent(budgets, txns, fx, y, m0)
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      percent: c.budget > 0 ? Math.round((c.spent / c.budget) * 100) : 0,
+      color: c.color,
+      icon: BUDGET_ICON[c.icon] ?? MoreHorizontal,
+      overAmountIdr: c.spent - c.budget,
+    }))
+    .filter((c) => c.percent >= 90)
+    .sort((a, b) => b.percent - a.percent)
+    .slice(0, 3)
   const nwValue = netWorthIdr(accounts, holdings, fx, cryptoUsd)
   const cashValue = cashOnHandIdr(accounts, fx)
   const debtValue = debtIdr(accounts, fx)
@@ -137,7 +165,7 @@ export function Dashboard() {
         </div>
 
         <SpendingCard trendPoints={trendPoints} spend={spend} />
-        <AtRiskCard />
+        <AtRiskCard atRisk={atRisk} />
 
         {/* Credit card */}
         {card && (
@@ -245,6 +273,7 @@ export function Dashboard() {
           portfolioGainPercent={port.gainPercent}
           debtValue={debtValue}
           nextDue={card?.dueDate ?? '—'}
+          atRisk={atRisk}
         />
       </div>
     </Screen>
@@ -430,7 +459,7 @@ function SpendingCard({ trendPoints, spend }: { trendPoints: string; spend: Mont
   )
 }
 
-function AtRiskCard() {
+function AtRiskCard({ atRisk }: { atRisk: AtRiskItem[] }) {
   return (
     <Surface className="mt-4">
       <div className="flex items-baseline justify-between">
@@ -439,22 +468,28 @@ function AtRiskCard() {
           All budgets
         </Link>
       </div>
-      {atRisk.map((r) => (
-        <div key={r.name} className="mt-3 flex items-center gap-3">
-          <CategoryIcon icon={r.icon} color={r.color} />
-          <div className="min-w-0 flex-1">
-            <div className="flex justify-between text-[12.5px]">
-              <div className="font-semibold">{r.name}</div>
-              <div className="font-bold tnum" style={{ color: r.color }}>
-                {r.percent}% {r.note ? `· ${r.note}` : ''}
+      {atRisk.length === 0 ? (
+        <div className="mt-3 text-[12px]" style={{ color: 'var(--text-3)' }}>
+          Nothing over 90% of budget — on track. 🎉
+        </div>
+      ) : (
+        atRisk.map((r) => (
+          <div key={r.id} className="mt-3 flex items-center gap-3">
+            <CategoryIcon icon={r.icon} color={r.color} />
+            <div className="min-w-0 flex-1">
+              <div className="flex justify-between text-[12.5px]">
+                <div className="font-semibold">{r.name}</div>
+                <div className="font-bold tnum" style={{ color: r.color }}>
+                  {r.percent}% {r.percent > 100 ? `· over ${formatAmount(r.overAmountIdr, 'IDR')}` : ''}
+                </div>
+              </div>
+              <div className="mt-1.5">
+                <ProgressBar percent={r.percent} color={r.color} height={6} />
               </div>
             </div>
-            <div className="mt-1.5">
-              <ProgressBar percent={r.percent} color={r.color} height={6} />
-            </div>
           </div>
-        </div>
-      ))}
+        ))
+      )}
     </Surface>
   )
 }
@@ -564,6 +599,7 @@ function DesktopDashboard({
   portfolioGainPercent,
   debtValue,
   nextDue,
+  atRisk,
 }: {
   owner: Owner
   setOwner: (o: Owner) => void
@@ -571,6 +607,7 @@ function DesktopDashboard({
   card: Account | undefined
   revealed: boolean
   spend: MonthlySpending
+  atRisk: AtRiskItem[]
 } & Omit<HeroCarouselProps, 'revealed'>) {
   const { active } = useProfile()
   return (
@@ -601,7 +638,7 @@ function DesktopDashboard({
             debtValue={debtValue}
             nextDue={nextDue}
           />
-          <AtRiskCard />
+          <AtRiskCard atRisk={atRisk} />
         </div>
         <div className="col-span-1 flex flex-col gap-5">
           <SpendingCard trendPoints={trendPoints} spend={spend} />

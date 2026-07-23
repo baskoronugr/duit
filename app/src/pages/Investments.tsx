@@ -34,6 +34,8 @@ export function Investments() {
   const { fx, cryptoUsd } = liveInputs()
   const { meta, refreshing, refresh } = usePrices()
 
+  const freshnessLabel = meta.fetchedAt === null ? 'prices not loaded yet' : `prices updated ${fmtFreshness(meta.fetchedAt)}`
+
   const values = items.map((h) => holdingValue(h, fx, cryptoUsd))
   const valueById = new Map(values.map((v) => [v.holding.id, v]))
   const totals = portfolioTotals(items, fx, cryptoUsd)
@@ -66,7 +68,7 @@ export function Investments() {
           }}
         >
           <RefreshCw size={12} strokeWidth={2.2} className={refreshing ? 'animate-spin' : ''} />
-          {meta.fetchedAt === null ? 'prices not loaded yet' : `prices updated ${fmtFreshness(meta.fetchedAt)}`}
+          {freshnessLabel}
         </button>
       </div>
 
@@ -78,7 +80,7 @@ export function Investments() {
         <div className="mt-2 text-[30px] font-extrabold tracking-[-0.5px] tnum text-white">
           ≈ {formatAmount(Math.round(currentIdr), 'IDR')}
         </div>
-        <div className="mt-1 text-[11px] tnum text-white/75">consolidated IDR · FX 18 Jul 2026</div>
+        <div className="mt-1 text-[11px] tnum text-white/75">consolidated IDR · {freshnessLabel}</div>
         <div className="mt-3.5 flex gap-2">
           <div
             className="rounded-full px-3 py-1.5 text-[11.5px] font-bold tnum"
