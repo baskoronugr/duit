@@ -62,12 +62,18 @@ Commit as `baskoro.nugr@gmail.com`; co-author trailer `Claude Opus 4.8 <noreply@
 - **M1 — all screens on the DB:** every list reads live from PouchDB; every Add flow persists a real, syncing doc; `db.ts` is a generic repository seeding all collections.
 - **Hub storage location configured:** `server/.env` sets `DATA_DIR=./data` (master CouchDB lives in `server/data/`, gitignored) with nightly backup to `server/backups/`. Verified the hub boots and writes its store there. To move the master to an **external drive**, change `DATA_DIR` to the drive path (e.g. `E:/DuitData`) — drive must be mounted while the hub runs; keep `BACKUP_DIR` on a *different* drive.
 
-**NOT YET DONE (next up)**
-- **M2 (recommended next): make derived numbers self-consistent.** Account balances and budget **"spent"** are still *stored* fields, not computed from the transaction ledger. Dashboard hero (net worth / cash / portfolio) and `Summary` still use stored constants from `mockData`, not DB aggregates. Goal `saved` isn't updated by contributions/transfers yet.
-- **FX rates**: `derive.ts` uses hardcoded mock rates (`FX_TO_IDR`). Wire a free FX API + manual override.
-- **Price feeds**: crypto (CoinGecko), gold (public source) auto; stocks/reksadana manual — none wired yet.
-- **M3+**: monthly/yearly reports (real data), AI (Gemini receipt extraction + chat + weight-based reprioritization, proxied through the hub), Telegram bot (on the PC).
-- **Edit/delete** of transactions/goals/etc. from the UI (only add + list exist).
+**DONE on branch `feat/m2-derived-prices` (pending merge to main; 13 commits, 36 unit tests, build/tsc/lint green, browser-verified)**
+- **M2 — derived numbers from the ledger.** New `data/aggregates.ts` (pure): cash, debt, net worth, portfolio value, monthly spending, income — all derived from accounts/transactions/holdings/budgets. Budget **"spent"** now derived per-category from transactions. Dashboard hero + carousel, `Summary`, Budgets, Investments all read these instead of `mockData` constants. Dashboard "Budgets at risk" + Summary "Budget adherence" now ledger-derived too.
+- **FX rates (live)**: `data/prices.ts` fetches from Frankfurter (ECB, keyless), caches in localStorage w/ staleness + offline fallback to the old hardcoded rates. `toIdr`/`monthTotals`/`spentByCategory` take an injectable `fx` map. `PricesContext` fetches on load + every 30 min + manual refresh.
+- **Price feeds (live)**: crypto via CoinGecko (keyless). Investments shows live BTC value + a LIVE badge + freshness pill + refresh button; portfolio value/growth recomputed from live price. Gold/stocks/reksadana remain stored (no free reliable feed) — shown as last-known.
+- **M3 reports**: `/reports` — monthly + yearly income/spending/net from the ledger, year switcher, category breakdown.
+- **Edit/delete transactions**: tap a row → `/transactions/:id/edit` (reuses AddShell), upsert same id, delete w/ confirm.
+
+**STILL NOT DONE (next up)**
+- **Account balances & goal `saved` are still stored fields, NOT ledger-derived** — deliberately deferred: transactions link to accounts by *name* and transfers aren't double-entry, so deriving balances needs a data-model decision (see the questions at the end of the M2 session). Net worth/cash/debt therefore use stored `account.balance`.
+- **Category-name mismatch**: transaction category `"Subscription"` (singular) vs budget category `"Subscriptions"` (plural) — subscription spend doesn't match its budget, so Budget-adherence total < total Spending. Needs a small seed/matching fix (decide direction; ripples into the icon map in `derive.ts`).
+- **FX/price manual override UI** not built (auto-only for now). Reprioritization still weight-static.
+- **AI (Gemini)** receipts + chat, proxied through the hub — needs an API key. **Telegram** bot — needs a bot token + chat IDs.
 - **Real HTTPS/mDNS/cert** only come alive once the user runs `SETUP.md` on the actual PC + phones.
 
 ---
