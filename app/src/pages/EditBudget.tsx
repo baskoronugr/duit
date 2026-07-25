@@ -6,8 +6,9 @@ import { parseShorthandAmount, formatAmount } from '../data/currency'
 import { putBudget, removeEntity } from '../data/db'
 import { useCollection } from '../data/useCollection'
 import type { BudgetCategory } from '../data/mockData'
+import { CATEGORIES, categoryByName } from '../data/categories'
 
-const suggestedCategories = ['Groceries', 'Dining', 'Transport', 'Utilities', 'Fun', 'Health', 'Home', 'Custom…']
+const suggestedCategories = [...CATEGORIES.map((c) => c.name), 'Custom…']
 
 export function EditBudget() {
   const { id } = useParams<{ id: string }>()
@@ -15,7 +16,7 @@ export function EditBudget() {
   const { items: budgetCategories, loading } = useCollection<BudgetCategory>('budget')
   const original = useMemo(() => budgetCategories.find((c) => c.id === id), [budgetCategories, id])
 
-  const [category, setCategory] = useState('Groceries')
+  const [category, setCategory] = useState(CATEGORIES[0].name)
   const [custom, setCustom] = useState('')
   const [amount, setAmount] = useState('')
   const [weight, setWeight] = useState(10)
@@ -43,9 +44,12 @@ export function EditBudget() {
 
   async function save() {
     if (!canSave || !original) return
+    const preset = categoryByName(resolvedName)
     await putBudget({
       ...original,
       name: resolvedName,
+      icon: preset?.icon ?? original.icon,
+      color: preset?.color ?? original.color,
       weight,
       budget: parsed!,
     })

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { toIdr, monthTotals, matchesOwner, subscriptionMonthlyIdr } from './derive'
+import { Wallet } from 'lucide-react'
+import { toIdr, monthTotals, matchesOwner, subscriptionMonthlyIdr, spentByCategory, iconForCategory } from './derive'
 import type { Transaction } from './mockData'
 
 describe('toIdr', () => {
@@ -161,5 +162,51 @@ describe('subscriptionMonthlyIdr', () => {
   it('uses an injected FX map instead of the cached/default one when provided', () => {
     const customFx = { IDR: 1, USD: 20_000, JPY: 1, SGD: 1, CNY: 1 }
     expect(subscriptionMonthlyIdr({ amount: 1, currency: 'USD', cadence: 'monthly' }, customFx as never)).toBe(20_000)
+  })
+})
+
+describe('spentByCategory', () => {
+  function txn(overrides: Partial<Transaction>): Transaction {
+    return {
+      id: 't',
+      merchant: 'Merchant',
+      category: 'Other',
+      categoryColor: '#000000',
+      account: 'BCA Utama',
+      accountId: 'bca-utama',
+      amount: -100_000,
+      currency: 'IDR',
+      date: '2026-07-10',
+      owner: 'Bas',
+      source: 'manual',
+      type: 'expense',
+      ...overrides,
+    }
+  }
+
+  it('sums a legacy "Subscription" expense under the canonical "Subscriptions" key', () => {
+    const txns: Transaction[] = [
+      txn({ id: 't1', category: 'Subscription', amount: -186_000 }),
+      txn({ id: 't2', category: 'Subscriptions', amount: -54_990 }),
+    ]
+    expect(spentByCategory(txns, 2026, 6)).toEqual({ Subscriptions: 240_990 })
+  })
+
+  it('keeps unrelated categories separate', () => {
+    const txns: Transaction[] = [
+      txn({ id: 't1', category: 'Groceries', amount: -100_000 }),
+      txn({ id: 't2', category: 'Dining', amount: -50_000 }),
+    ]
+    expect(spentByCategory(txns, 2026, 6)).toEqual({ Groceries: 100_000, Dining: 50_000 })
+  })
+})
+
+describe('iconForCategory', () => {
+  it('resolves the icon for a legacy category name via canonicalCategory fallback', () => {
+    expect(iconForCategory('Subscription')).toBe(iconForCategory('Subscriptions'))
+  })
+
+  it('falls back to the generic wallet icon for a totally unknown category', () => {
+    expect(iconForCategory('Nonexistent')).toBe(Wallet)
   })
 })

@@ -6,6 +6,7 @@ import {
   computeLedgerMigration,
   computeGoalsMigration,
   computeSubscriptionsMigration,
+  computeCategoryMigration,
 } from './migrate'
 import { accountBalance } from './aggregates'
 import type { Account, Transaction, Goal, Subscription } from './mockData'
@@ -276,6 +277,31 @@ function subscription(overrides: Partial<Subscription>): Subscription {
     ...overrides,
   }
 }
+
+describe('computeCategoryMigration', () => {
+  it('rewrites a legacy category name and color to their canonical CATEGORIES equivalent', () => {
+    const legacyTxn = txn({ id: 't1', category: 'Subscription', categoryColor: '#FB923C' })
+    const patches = computeCategoryMigration([legacyTxn])
+    expect(patches.txns).toEqual([{ id: 't1', category: 'Subscriptions', categoryColor: '#FB923C' }])
+  })
+
+  it('is idempotent: a transaction already on its canonical name produces no patch', () => {
+    const patches = computeCategoryMigration([txn({ id: 't1', category: 'Subscriptions', categoryColor: '#FB923C' })])
+    expect(patches.txns).toEqual([])
+  })
+
+  it('leaves categories with no known canonical mapping untouched', () => {
+    const patches = computeCategoryMigration([txn({ id: 't1', category: 'Income', categoryColor: '#34D399' })])
+    expect(patches.txns).toEqual([])
+  })
+
+  it('handles a mix of legacy and already-canonical transactions', () => {
+    const legacy = txn({ id: 't1', category: 'Subscription' })
+    const canonical = txn({ id: 't2', category: 'Groceries' })
+    const patches = computeCategoryMigration([legacy, canonical])
+    expect(patches.txns).toEqual([{ id: 't1', category: 'Subscriptions', categoryColor: '#FB923C' }])
+  })
+})
 
 describe('computeSubscriptionsMigration', () => {
   it('backfills cadence:"monthly" on a subscription missing the field', () => {

@@ -15,7 +15,7 @@ import {
   type Subscription,
   type IncomeEntry,
 } from './mockData'
-import { computeLedgerMigration, computeGoalsMigration, computeSubscriptionsMigration } from './migrate'
+import { computeLedgerMigration, computeGoalsMigration, computeSubscriptionsMigration, computeCategoryMigration } from './migrate'
 
 /**
  * Local-first data layer.
@@ -184,6 +184,29 @@ async function doMigrateSubscriptions(): Promise<void> {
   }
 }
 
+/**
+ * Backfills `Transaction.category`/`categoryColor` on transactions saved with a legacy/drifted
+ * category name (e.g. singular "Subscription") to their canonical `CATEGORIES` equivalent. Safe
+ * to call on every load: `computeCategoryMigration` only returns patches for docs still on a
+ * non-canonical name, so an already-migrated store produces zero writes.
+ */
+async function doMigrateCategories(): Promise<void> {
+  const txns = await listTransactions()
+  const patches = computeCategoryMigration(txns)
+
+  const txnById = new Map(txns.map((t) => [t.id, t]))
+  for (const p of patches.txns) {
+    const t = txnById.get(p.id)
+    if (!t) continue
+    try {
+      await putEntity('transaction', { ...t, category: p.category, categoryColor: p.categoryColor })
+    } catch (err) {
+      if (!isConflict(err)) throw err
+      console.warn(`migrateCategories: conflict writing transaction ${p.id}, already migrated by another pass`)
+    }
+  }
+}
+
 // Module-level in-flight promises so concurrent callers (e.g. React StrictMode's double-invoked
 // startup effect) share a single migration pass instead of racing two read-then-write cycles
 // against the same docs (which produces PouchDB 409 conflicts on the second writer).
@@ -200,6 +223,11 @@ export function migrateGoals(): Promise<void> {
 let subscriptionsMigration: Promise<void> | null = null
 export function migrateSubscriptions(): Promise<void> {
   return (subscriptionsMigration ??= doMigrateSubscriptions())
+}
+
+let categoriesMigration: Promise<void> | null = null
+export function migrateCategories(): Promise<void> {
+  return (categoriesMigration ??= doMigrateCategories())
 }
 
 // ---- typed helpers --------------------------------------------------------

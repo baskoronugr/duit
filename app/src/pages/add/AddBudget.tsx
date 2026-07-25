@@ -6,13 +6,13 @@ import { parseShorthandAmount, formatAmount } from '../../data/currency'
 import { putBudget, newId } from '../../data/db'
 import { useCollection } from '../../data/useCollection'
 import type { BudgetCategory } from '../../data/mockData'
+import { CATEGORIES, categoryByName } from '../../data/categories'
 
-const suggestedCategories = ['Groceries', 'Dining', 'Transport', 'Utilities', 'Fun', 'Health', 'Home', 'Custom…']
-const CAT_COLORS = ['#2DD4BF', '#60A5FA', '#F472B6', '#FB923C', '#A78BFA', '#F87171', '#F6CE45']
+const suggestedCategories = [...CATEGORIES.map((c) => c.name), 'Custom…']
 
 export function AddBudget() {
   const navigate = useNavigate()
-  const [category, setCategory] = useState('Groceries')
+  const [category, setCategory] = useState(CATEGORIES[0].name)
   const [custom, setCustom] = useState('')
   const [amount, setAmount] = useState('')
   const [weight, setWeight] = useState(10)
@@ -25,11 +25,12 @@ export function AddBudget() {
   async function save() {
     const name = category === 'Custom…' ? custom.trim() : category
     if (!name || parsed === null || parsed <= 0) return
+    const preset = categoryByName(name)
     await putBudget({
       id: newId('budget'),
       name,
-      icon: 'more-horizontal',
-      color: CAT_COLORS[name.length % CAT_COLORS.length],
+      icon: preset?.icon ?? 'more-horizontal',
+      color: preset?.color ?? '#8E8E99',
       weight,
       spent: 0,
       budget: parsed,

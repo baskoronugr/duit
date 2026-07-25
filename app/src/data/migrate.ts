@@ -1,5 +1,6 @@
 import type { Account, Transaction, Goal, Subscription } from './mockData'
 import { txnDelta } from './aggregates'
+import { canonicalCategory, categoryByName } from './categories'
 
 /**
  * One-time migration helpers that backfill data seeded/entered before `Account.openingBalance`
@@ -89,6 +90,27 @@ export function computeGoalsMigration(goals: Goal[]): GoalsMigrationPatches {
     patches.push({ id: g.id, backing: 'manual' })
   }
   return { goals: patches }
+}
+
+export interface CategoryMigrationPatches {
+  txns: { id: string; category: string; categoryColor: string }[]
+}
+
+/**
+ * Pure planner: transactions whose stored `category` is a legacy/drifted name (e.g. singular
+ * "Subscription") get rewritten to the canonical `CATEGORIES` name and color, so a store that has
+ * been running since before the categories were unified converges to one consistent set of names.
+ * Idempotent — a transaction already on its canonical name produces no patch.
+ */
+export function computeCategoryMigration(txns: Transaction[]): CategoryMigrationPatches {
+  const patches: { id: string; category: string; categoryColor: string }[] = []
+  for (const t of txns) {
+    const canonical = canonicalCategory(t.category)
+    if (canonical === t.category) continue // already canonical
+    const preset = categoryByName(canonical)
+    patches.push({ id: t.id, category: canonical, categoryColor: preset?.color ?? t.categoryColor })
+  }
+  return { txns: patches }
 }
 
 export interface SubscriptionsMigrationPatches {

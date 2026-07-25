@@ -7,38 +7,25 @@ import {
   ShoppingCart,
   Coffee,
   Car,
-  Zap,
-  Gamepad2,
-  Heart,
+  Repeat,
   Home as HomeIcon,
+  Heart,
   MoreHorizontal,
   Camera,
   Users,
-  Repeat,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Screen } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
-import { members, budgetCategories } from '../data/mockData'
+import { members } from '../data/mockData'
 import type { Account } from '../data/mockData'
+import { CATEGORIES } from '../data/categories'
 import { putTransaction, putSubscription, newId } from '../data/db'
 import { useCollection } from '../data/useCollection'
 import { useProfile } from '../theme/ProfileContext'
 
-const categories = [
-  { name: 'Groceries', icon: ShoppingCart, color: '#2DD4BF' },
-  { name: 'Dining', icon: Coffee, color: '#60A5FA' },
-  { name: 'Transport', icon: Car, color: '#F472B6' },
-  { name: 'Utilities', icon: Zap, color: '#FB923C' },
-  { name: 'Fun', icon: Gamepad2, color: '#A78BFA' },
-  { name: 'Health', icon: Heart, color: '#F87171' },
-  { name: 'Home', icon: HomeIcon, color: '#F6CE45' },
-]
-
-// Maps the icon keys used by app-wide budget category presets (data/mockData.ts) to
-// their lucide-react component, so "More" can surface the full preset category list
-// (including ones like Subscriptions/Household/Other that aren't in the quick-pick row).
-const PRESET_ICON: Record<string, LucideIcon> = {
+// Maps the icon keys on the shared CATEGORIES list (data/categories.ts) to their lucide-react component.
+const CATEGORY_ICON_COMPONENT: Record<string, LucideIcon> = {
   'shopping-cart': ShoppingCart,
   utensils: Coffee,
   car: Car,
@@ -48,11 +35,14 @@ const PRESET_ICON: Record<string, LucideIcon> = {
   'more-horizontal': MoreHorizontal,
 }
 
-const quickCategoryNames = new Set(categories.map((c) => c.name))
-const moreCategories = budgetCategories
-  .filter((b) => !quickCategoryNames.has(b.name))
-  .map((b) => ({ name: b.name, icon: PRESET_ICON[b.icon] ?? MoreHorizontal, color: b.color }))
-const allCategories = [...categories, ...moreCategories]
+// Quick-pick row shows the first four canonical categories; "More" reveals the rest.
+const allCategories = CATEGORIES.map((c) => ({
+  name: c.name,
+  icon: CATEGORY_ICON_COMPONENT[c.icon] ?? MoreHorizontal,
+  color: c.color,
+}))
+const categories = allCategories.slice(0, 4)
+const moreCategories = allCategories.slice(4)
 
 const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'k', '0', 'back']
 

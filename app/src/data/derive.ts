@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { Transaction, Subscription } from './mockData'
 import { getFxToIdr, type FxToIdr } from './prices'
 import type { CurrencyCode } from './currency'
+import { canonicalCategory } from './categories'
 
 export function toIdr(amount: number, currency: string, fx: FxToIdr = getFxToIdr()): number {
   return amount * (fx[currency as CurrencyCode] ?? 1)
@@ -38,12 +39,17 @@ export function monthTotals(txns: Transaction[], year: number, month0: number, f
   return { spent, income }
 }
 
-/** Sum of expense transactions per category name for a given month. */
+/**
+ * Sum of expense transactions per category name for a given month, keyed by canonical category
+ * name — a legacy-named transaction (e.g. "Subscription") is counted under its canonical budget
+ * category ("Subscriptions") so spend totals don't undercount from name drift.
+ */
 export function spentByCategory(txns: Transaction[], year: number, month0: number, fx: FxToIdr = getFxToIdr()): Record<string, number> {
   const out: Record<string, number> = {}
   for (const t of txns) {
     if (t.type !== 'expense' || !inMonth(t.date, year, month0)) continue
-    out[t.category] = (out[t.category] ?? 0) + Math.abs(toIdr(t.amount, t.currency, fx))
+    const category = canonicalCategory(t.category)
+    out[category] = (out[category] ?? 0) + Math.abs(toIdr(t.amount, t.currency, fx))
   }
   return out
 }
@@ -55,12 +61,13 @@ const CATEGORY_ICON: Record<string, LucideIcon> = {
   Utilities: Zap,
   Household: Home,
   Health: Heart,
-  Subscription: Repeat,
+  Subscriptions: Repeat,
   Income: TrendingUp,
 }
 
+/** Resolves a category's icon, falling back through `canonicalCategory` for legacy-named categories. */
 export function iconForCategory(category: string): LucideIcon {
-  return CATEGORY_ICON[category] ?? Wallet
+  return CATEGORY_ICON[category] ?? CATEGORY_ICON[canonicalCategory(category)] ?? Wallet
 }
 
 /**
