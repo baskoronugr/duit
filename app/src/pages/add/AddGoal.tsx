@@ -1,12 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AddShell, FieldLabel, TextInput, Pills, OwnerToggle, SaveButton } from '../../components/AddShell'
+import { AddShell, FieldLabel, TextInput, OwnerToggle, SaveButton } from '../../components/AddShell'
+import { GoalBackingFields } from '../../components/GoalBackingFields'
 import { parseShorthandAmount, formatAmount } from '../../data/currency'
 import { putGoal, newId } from '../../data/db'
 import { useCollection } from '../../data/useCollection'
-import type { Goal } from '../../data/mockData'
-
-const pockets = ['New pocket', 'Trip Jepang pocket', 'Emergency pocket', 'BCA Utama']
+import type { Account, Goal } from '../../data/mockData'
 
 export function AddGoal() {
   const navigate = useNavigate()
@@ -15,27 +14,40 @@ export function AddGoal() {
   const [targetDate, setTargetDate] = useState('')
   const [weight, setWeight] = useState(20)
   const [owner, setOwner] = useState('Bas')
-  const [pocket, setPocket] = useState('New pocket')
+  const [backing, setBacking] = useState<Goal['backing']>('manual')
+  const [savedText, setSavedText] = useState('')
+  const [pocketAccountId, setPocketAccountId] = useState('')
 
   const parsed = parseShorthandAmount(target)
   const { items: goals } = useCollection<Goal>('goal')
+  const { items: accounts } = useCollection<Account>('account')
   const existingWeight = goals.reduce((s, g) => s + g.weight, 0)
   const newTotal = existingWeight + weight
 
+  // Default the pocket picker to the first account once accounts load, so the
+  // picker never sits unselected when the user switches backing to "pocket".
+  useEffect(() => {
+    if (backing === 'pocket' && !pocketAccountId && accounts.length > 0) {
+      setPocketAccountId(accounts[0].id)
+    }
+  }, [backing, pocketAccountId, accounts])
+
   async function save() {
     if (!name.trim() || parsed === null || parsed <= 0) return
+    const parsedSaved = parseShorthandAmount(savedText)
     await putGoal({
       id: newId('goal'),
       name: name.trim(),
       owner: owner as 'Bas' | 'Tere',
       weight,
       target: parsed,
-      saved: 0,
+      saved: backing === 'manual' ? (parsedSaved ?? 0) : 0,
       currency: 'IDR',
       status: 'on-track',
       statusText: targetDate ? `target ${targetDate}` : 'just started',
       color: '#34D399',
-      backing: 'manual',
+      backing,
+      ...(backing === 'pocket' ? { pocketAccountId } : {}),
     })
     navigate('/goals')
   }
@@ -91,8 +103,16 @@ export function AddGoal() {
       <FieldLabel>Owner</FieldLabel>
       <OwnerToggle value={owner} onChange={setOwner} />
 
-      <FieldLabel>Save into</FieldLabel>
-      <Pills options={pockets} value={pocket} onChange={setPocket} />
+      <GoalBackingFields
+        backing={backing}
+        onBackingChange={setBacking}
+        savedText={savedText}
+        onSavedTextChange={setSavedText}
+        pocketAccountId={pocketAccountId}
+        onPocketAccountChange={setPocketAccountId}
+        accounts={accounts}
+        currency="IDR"
+      />
 
       <SaveButton label="Create goal" onClick={save} />
     </AddShell>

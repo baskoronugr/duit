@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Plus, PiggyBank } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { DonutRing } from '../components/DonutRing'
@@ -19,6 +19,7 @@ const BACKING_LABEL: Record<Goal['backing'], string> = {
 }
 
 export function Goals() {
+  const navigate = useNavigate()
   const { items: goals } = useCollection<Goal>('goal')
   const { items: accounts } = useCollection<Account>('account')
   const { items: txns } = useCollection<Transaction>('transaction')
@@ -81,7 +82,11 @@ export function Goals() {
         const saved = savedFor(g)
         const percent = Math.round((saved / g.target) * 100)
         return (
-          <Surface className="mt-3.5" key={g.id}>
+          <Surface
+            className="mt-3.5 cursor-pointer"
+            key={g.id}
+            onClick={() => navigate(`/goals/${g.id}/edit`)}
+          >
             <div className="flex items-center gap-3.5">
               <DonutRing percent={percent} color={g.color} size={72} stroke={8} />
               <div className="min-w-0 flex-1">

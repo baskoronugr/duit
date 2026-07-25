@@ -16,16 +16,19 @@ export function Surface({
   className = '',
   padded = true,
   style,
+  onClick,
 }: {
   children: ReactNode
   className?: string
   padded?: boolean
   style?: CSSProperties
+  onClick?: () => void
 }) {
   return (
     <div
       className={`rounded-[24px] border ${padded ? 'p-[18px]' : ''} ${className}`}
       style={{ background: 'var(--surface)', borderColor: 'var(--border)', ...style }}
+      onClick={onClick}
     >
       {children}
     </div>

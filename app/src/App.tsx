@@ -7,6 +7,7 @@ import { Transactions } from './pages/Transactions'
 import { EditTransaction } from './pages/EditTransaction'
 import { Budgets } from './pages/Budgets'
 import { Goals } from './pages/Goals'
+import { EditGoal } from './pages/EditGoal'
 import { Investments } from './pages/Investments'
 import { ReceiptScan } from './pages/ReceiptScan'
 import { Reprioritize } from './pages/Reprioritize'
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="/budgets" element={<Budgets />} />
         <Route path="/budgets/suggest" element={<SuggestBudgets />} />
         <Route path="/goals" element={<Goals />} />
+        <Route path="/goals/:id/edit" element={<EditGoal />} />
         <Route path="/investments" element={<Investments />} />
         <Route path="/receipt-scan" element={<ReceiptScan />} />
         <Route path="/reprioritize" element={<Reprioritize />} />
