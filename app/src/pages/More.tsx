@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { PiggyBank, Target, TrendingUp, Sparkles, ScanLine, Settings, ChevronRight, Sun, Moon, ArrowDownLeft, Repeat, BarChart3 } from 'lucide-react'
+import { PiggyBank, Target, TrendingUp, Sparkles, ScanLine, Settings, ChevronRight, Sun, Moon, ArrowDownLeft, Repeat, BarChart3, LineChart } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { useTheme } from '../theme/ThemeContext'
@@ -10,6 +10,7 @@ const items: { label: string; to: string; icon: LucideIcon; color: string }[] = 
   { label: 'Goals', to: '/goals', icon: Target, color: '#2DD4BF' },
   { label: 'Investments', to: '/investments', icon: TrendingUp, color: '#F6CE45' },
   { label: 'Reports', to: '/reports', icon: BarChart3, color: '#60A5FA' },
+  { label: 'Analysis', to: '/analysis', icon: LineChart, color: '#B44CF6' },
   { label: 'Subscriptions', to: '/subscriptions', icon: Repeat, color: '#FB923C' },
   { label: 'Ask Duit', to: '/assistant', icon: Sparkles, color: '#60A5FA' },
   { label: 'Scan receipt', to: '/receipt-scan', icon: ScanLine, color: '#2DD4BF' },

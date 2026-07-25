@@ -30,6 +30,7 @@ import { AddBudget } from './pages/add/AddBudget'
 import { Summary } from './pages/Summary'
 import { Settings } from './pages/Settings'
 import { Reports } from './pages/Reports'
+import { Analysis } from './pages/Analysis'
 
 export default function App() {
   return (
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="/assistant" element={<AssistantChat />} />
         <Route path="/more" element={<More />} />
         <Route path="/reports" element={<Reports />} />
+        <Route path="/analysis" element={<Analysis />} />
       </Routes>
       <BottomNav />
     </div>
