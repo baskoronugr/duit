@@ -1,5 +1,6 @@
 import { Routes, Route } from 'react-router-dom'
 import { BottomNav } from './components/BottomNav'
+import { SnapshotRecorder } from './components/SnapshotRecorder'
 import { Dashboard } from './pages/Dashboard'
 import { QuickAdd } from './pages/QuickAdd'
 import { Accounts } from './pages/Accounts'
@@ -33,6 +34,7 @@ import { Reports } from './pages/Reports'
 export default function App() {
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+      <SnapshotRecorder />
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/summary" element={<Summary />} />

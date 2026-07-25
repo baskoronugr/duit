@@ -15,6 +15,7 @@ import {
   type Subscription,
   type IncomeEntry,
 } from './mockData'
+import type { Snapshot } from './snapshots'
 import { computeLedgerMigration, computeGoalsMigration, computeSubscriptionsMigration, computeCategoryMigration } from './migrate'
 
 /**
@@ -38,7 +39,7 @@ export function setHubUrl(url: string) {
   localStorage.setItem(HUB_KEY, url.trim().replace(/\/+$/, ''))
 }
 
-export type DocType = 'account' | 'transaction' | 'budget' | 'goal' | 'holding' | 'subscription' | 'income'
+export type DocType = 'account' | 'transaction' | 'budget' | 'goal' | 'holding' | 'subscription' | 'income' | 'snapshot'
 
 export type BaseDoc = { _id: string; _rev?: string; docType: DocType; id: string }
 export type Stored<T> = T & BaseDoc
@@ -254,6 +255,9 @@ export const putSubscription = (s: Subscription) => putEntity('subscription', s)
 
 export const listIncome = () => listByType<IncomeEntry>('income')
 export const putIncome = (i: IncomeEntry) => putEntity('income', i)
+
+export const listSnapshots = () => listByType<Snapshot>('snapshot')
+export const putSnapshot = (s: Snapshot) => putEntity('snapshot', s)
 
 // ---- sync -----------------------------------------------------------------
 
