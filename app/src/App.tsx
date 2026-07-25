@@ -3,6 +3,7 @@ import { BottomNav } from './components/BottomNav'
 import { Dashboard } from './pages/Dashboard'
 import { QuickAdd } from './pages/QuickAdd'
 import { Accounts } from './pages/Accounts'
+import { EditAccount } from './pages/EditAccount'
 import { Transactions } from './pages/Transactions'
 import { EditTransaction } from './pages/EditTransaction'
 import { Budgets } from './pages/Budgets'
@@ -10,6 +11,7 @@ import { EditBudget } from './pages/EditBudget'
 import { Goals } from './pages/Goals'
 import { EditGoal } from './pages/EditGoal'
 import { Investments } from './pages/Investments'
+import { EditHolding } from './pages/EditHolding'
 import { ReceiptScan } from './pages/ReceiptScan'
 import { Reprioritize } from './pages/Reprioritize'
 import { AssistantChat } from './pages/AssistantChat'
@@ -44,6 +46,7 @@ export default function App() {
         <Route path="/add/budget" element={<AddBudget />} />
         <Route path="/quick-add" element={<QuickAdd />} />
         <Route path="/accounts" element={<Accounts />} />
+        <Route path="/accounts/:id/edit" element={<EditAccount />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/transactions/:id/edit" element={<EditTransaction />} />
         <Route path="/income" element={<Income />} />
@@ -55,6 +58,7 @@ export default function App() {
         <Route path="/goals" element={<Goals />} />
         <Route path="/goals/:id/edit" element={<EditGoal />} />
         <Route path="/investments" element={<Investments />} />
+        <Route path="/holdings/:id/edit" element={<EditHolding />} />
         <Route path="/receipt-scan" element={<ReceiptScan />} />
         <Route path="/reprioritize" element={<Reprioritize />} />
         <Route path="/assistant" element={<AssistantChat />} />

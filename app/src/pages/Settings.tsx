@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Landmark, CreditCard, Wallet, Layers, Banknote, Check, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
@@ -26,6 +26,7 @@ function typeMeta(t: Account['type']) {
 }
 
 export function Settings() {
+  const navigate = useNavigate()
   const { changeTick } = useSync()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [adding, setAdding] = useState(false)
@@ -105,7 +106,8 @@ export function Settings() {
           return (
             <div
               key={a.id}
-              className="flex items-center gap-3 py-3"
+              onClick={() => navigate(`/accounts/${a.id}/edit`)}
+              className="flex cursor-pointer items-center gap-3 py-3"
               style={i < accounts.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}
             >
               <div

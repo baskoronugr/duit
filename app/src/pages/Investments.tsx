@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { Screen, Surface } from '../components/Screen'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
@@ -30,6 +31,7 @@ function fmtFreshness(fetchedAt: number): string {
 }
 
 export function Investments() {
+  const navigate = useNavigate()
   const { items } = useCollection<Holding>('holding')
   const { fx, cryptoUsd } = liveInputs()
   const { meta, refreshing, refresh } = usePrices()
@@ -127,7 +129,8 @@ export function Investments() {
               return (
                 <div
                   key={h.id}
-                  className="flex items-center gap-3 py-3.5"
+                  onClick={() => navigate(`/holdings/${h.id}/edit`)}
+                  className="flex cursor-pointer items-center gap-3 py-3.5"
                   style={i < g.rows.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}
                 >
                   <div

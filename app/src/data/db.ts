@@ -218,6 +218,8 @@ export const listGoals = () => listByType<Goal>('goal')
 export const putGoal = (g: Goal) => putEntity('goal', g)
 
 export const listHoldings = () => listByType<Holding>('holding')
+export const putHolding = (h: Holding) => putEntity('holding', h)
+export const deleteHolding = (id: string) => removeEntity('holding', id)
 
 export const listSubscriptions = () => listByType<Subscription>('subscription')
 export const putSubscription = (s: Subscription) => putEntity('subscription', s)
