@@ -37,7 +37,15 @@ Bas will test the current build and give feedback before I build the next items.
 ### Decisions captured
 - Double-entry ledger on the final build (above).
 
-### New features requested
+### Spec 3 (Entry & UI) — DONE 23 Jul, branch `feat/entry-ui`, review READY TO MERGE
+Joint/shared expense (tag + shows in both filters + badge), blur-on-click hero cards, category
+"More" full list, subscription cadence (monthly/annual) + subscription-from-expense, and
+edit/delete for subscriptions/budgets/accounts/holdings. 76 tests. Spec:
+`docs/superpowers/specs/2026-07-23-entry-ui-design.md`.
+FOLLOW-UP (pre-existing, minor): Dashboard's OwnerFilter is decorative — it doesn't actually
+filter the hero data or recent-transactions list. Wire it or remove it.
+
+### New features requested (✅ = shipped in Spec 3)
 - [ ] **Blur toggle per hero card** — clicking a blurred balance card on the Dashboard should
   reveal it (in addition to the global eye toggle).
 - [ ] **Add-subscription from the Expense screen**, with a **billing cadence** (monthly / annual).
