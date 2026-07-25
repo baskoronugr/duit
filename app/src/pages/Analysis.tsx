@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Screen, Surface } from '../components/Screen'
 import { BackBar } from '../components/TopBar'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
@@ -46,6 +47,13 @@ export function Analysis() {
   const { fx, cryptoUsd } = liveInputs()
 
   const [owner, setOwner] = useState<Owner>('All')
+
+  const location = useLocation()
+  useEffect(() => {
+    if (!location.hash) return
+    const id = location.hash.slice(1)
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [location.hash])
 
   const now = new Date()
   const year = now.getFullYear()

@@ -1,11 +1,19 @@
 import type { CSSProperties, ReactNode } from 'react'
 
-export function Screen({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+export function Screen({
+  children,
+  wide = false,
+  wideOnDesktop = false,
+}: {
+  children: ReactNode
+  /** Wide (1200px) container at every breakpoint. */
+  wide?: boolean
+  /** Mobile layout keeps the narrow 480px cap; lg+ switches to the 1200px wide container. */
+  wideOnDesktop?: boolean
+}) {
+  const maxWidth = wide ? 'max-w-[1200px]' : wideOnDesktop ? 'max-w-[480px] lg:max-w-[1200px]' : 'max-w-[480px]'
   return (
-    <div
-      className={`mx-auto w-full ${wide ? 'max-w-[1200px]' : 'max-w-[480px]'} px-5 pt-6 pb-[110px] lg:pb-10`}
-      style={{ color: 'var(--text)' }}
-    >
+    <div className={`mx-auto w-full ${maxWidth} px-5 pt-6 pb-[110px] lg:pb-10`} style={{ color: 'var(--text)' }}>
       {children}
     </div>
   )

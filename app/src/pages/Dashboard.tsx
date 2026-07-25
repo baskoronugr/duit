@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Camera, Repeat, MoreHorizontal, ShoppingCart, Coffee, Car, Zap, Home, Heart, TrendingUp, Wallet, Landmark, CreditCard, BarChart3 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
@@ -36,6 +36,7 @@ import {
   goalSaved,
   type MonthlySpending,
 } from '../data/aggregates'
+import type { FxToIdr } from '../data/prices'
 import { usePrices } from '../data/PricesContext'
 import { matchesOwner } from '../data/derive'
 
@@ -136,14 +137,15 @@ export function Dashboard() {
     .join(' ')
 
   return (
-    <Screen>
+    <Screen wideOnDesktop>
       {/* --- Mobile layout --- */}
       <div className="lg:hidden">
         <ProfileHeader revealed={revealed} onToggleReveal={() => setRevealed((r) => !r)} />
         <OwnerFilter value={owner} onChange={setOwner} />
 
         <div className="mt-5">
-          <HeroCarousel
+          <HeroCards
+            layout="carousel"
             revealed={revealed}
             netWorthValue={nwValue}
             fxLabel={fxLabel}
@@ -181,98 +183,17 @@ export function Dashboard() {
         <AtRiskCard atRisk={atRisk} />
 
         {/* Credit card */}
-        {card && (() => {
-          const cardBalance = accountBalance(card, txns)
-          return (
-            <Surface className="mt-4">
-              <div className="flex items-baseline justify-between">
-                <div className="text-[14px] font-bold">Credit card</div>
-                <div className="text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
-                  due {card.dueDate}
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-baseline justify-between">
-                <div className="text-[12.5px]" style={{ color: 'var(--text-2)' }}>
-                  {card.name} · {card.masked}
-                </div>
-                <div className="text-[15px] font-bold tnum" style={{ color: '#F87171' }}>
-                  {formatAmount(cardBalance, card.currency)}
-                </div>
-              </div>
-              <div className="mt-2.5">
-                <ProgressBar percent={(Math.abs(cardBalance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
-              </div>
-              <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
-                <div>{Math.round((Math.abs(cardBalance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, card.currency)} limit</div>
-                <div>available {formatAmount(card.creditLimit! - Math.abs(cardBalance), card.currency)}</div>
-              </div>
-            </Surface>
-          )
-        })()}
+        {card && <CreditCardPanel card={card} txns={txns} />}
 
         <RenewalsCard />
 
-        <div className="mt-4 flex gap-3">
-          {goals.slice(0, 2).map((g) => {
-            const gSaved = goalSaved(g, goals, accounts, txns, port.currentValueIdr, fx)
-            const gPercent = g.target > 0 ? Math.round((gSaved / g.target) * 100) : 0
-            return (
-              <Link to="/goals" key={g.id} className="flex-1">
-                <Surface className="!p-4">
-                  <DonutRing percent={gPercent} color={g.color} />
-                  <div className="mt-2.5 text-[12.5px] font-semibold">{g.name}</div>
-                  <div className="mt-0.5 text-[10.5px]" style={{ color: g.color }}>
-                    {g.statusText}
-                  </div>
-                </Surface>
-              </Link>
-            )
-          })}
-        </div>
+        <GoalsRow goals={goals} accounts={accounts} txns={txns} portfolioValue={port.currentValueIdr} fx={fx} />
 
-        <Link to="/investments">
-          <Surface className="mt-4 flex items-center gap-3">
-            <CategoryIcon icon={TrendingUp} color="#34D399" />
-            <div className="flex-1">
-              <div className="text-[13px] font-bold">Portfolio</div>
-              <div className="text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
-                ≈ {formatAmount(port.currentValueIdr, 'IDR')}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-[13px] font-bold tnum" style={{ color: '#34D399' }}>
-                +{formatAmount(port.gainIdr, 'IDR')}
-              </div>
-              <div className="text-[10.5px] tnum" style={{ color: '#34D399' }}>
-                ↑ {port.gainPercent.toFixed(1)}%
-              </div>
-            </div>
-          </Surface>
-        </Link>
+        <PortfolioLinkCard portfolioValue={port.currentValueIdr} gainIdr={port.gainIdr} gainPercent={port.gainPercent} />
 
         <RecentTransactionsCard txns={ownedTxns} />
 
-        <Link
-          to="/summary"
-          className="mt-4 flex items-center gap-3 rounded-[20px] border p-4"
-          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-        >
-          <div
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-            style={{ background: 'rgba(180,76,246,.16)', color: 'var(--accent-link)' }}
-          >
-            <BarChart3 size={20} strokeWidth={1.9} />
-          </div>
-          <div className="flex-1">
-            <div className="text-[13.5px] font-bold">Full financial breakdown</div>
-            <div className="text-[11.5px]" style={{ color: 'var(--text-3)' }}>
-              Every metric in one place — net worth, cash, budgets, goals
-            </div>
-          </div>
-          <div className="text-[18px]" style={{ color: 'var(--text-3)' }}>
-            →
-          </div>
-        </Link>
+        <FullBreakdownLink />
       </div>
 
       {/* --- Desktop 3-column reflow --- */}
@@ -295,6 +216,10 @@ export function Dashboard() {
           nextDue={card?.dueDate ?? '—'}
           atRisk={atRisk}
           ownedTxns={ownedTxns}
+          goals={goals}
+          accounts={accounts}
+          txns={txns}
+          fx={fx}
         />
       </div>
     </Screen>
@@ -311,9 +236,10 @@ interface HeroSlideProps {
   icon: typeof Wallet
   revealed: boolean
   onReveal?: () => void
+  onIconClick?: () => void
 }
 
-function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon, revealed, onReveal }: HeroSlideProps) {
+function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon, revealed, onReveal, onIconClick }: HeroSlideProps) {
   const blurred = !revealed
   return (
     <div
@@ -333,7 +259,31 @@ function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon,
     >
       <div className="flex items-center justify-between">
         <div className="text-[12px] font-semibold text-white/85">{label}</div>
-        <div className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white/20">
+        <div
+          className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white/20 transition-colors hover:bg-white/30"
+          style={{ cursor: onIconClick ? 'pointer' : undefined }}
+          role={onIconClick ? 'button' : undefined}
+          tabIndex={onIconClick ? 0 : undefined}
+          aria-label={onIconClick ? `View ${label} in Analysis` : undefined}
+          onClick={
+            onIconClick
+              ? (e) => {
+                  e.stopPropagation()
+                  onIconClick()
+                }
+              : undefined
+          }
+          onKeyDown={
+            onIconClick
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.stopPropagation()
+                    onIconClick()
+                  }
+                }
+              : undefined
+          }
+        >
           <Icon size={14} strokeWidth={2} color="#fff" />
         </div>
       </div>
@@ -364,7 +314,8 @@ interface HeroCarouselProps {
   nextDue: string
 }
 
-function HeroCarousel({
+function HeroCards({
+  layout,
   revealed,
   netWorthValue,
   fxLabel,
@@ -375,7 +326,8 @@ function HeroCarousel({
   portfolioGainPercent,
   debtValue,
   nextDue,
-}: HeroCarouselProps) {
+}: HeroCarouselProps & { layout: 'carousel' | 'grid' }) {
+  const navigate = useNavigate()
   // Global reveal (header eye toggle) shows every card. When the global toggle is off,
   // an individual card can still be tapped/clicked to reveal just that card, without
   // affecting the others or the global setting.
@@ -389,65 +341,79 @@ function HeroCarousel({
     setRevealedCards((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
   }
 
-  return (
-    <Carousel>
-      {[
-        <HeroSlide
-          key="nw"
-          revealed={isCardRevealed('nw')}
-          onReveal={() => revealCard('nw')}
-          label="Net worth"
-          amount={formatAmount(netWorthValue, 'IDR')}
-          sub={`≈ consolidated in IDR · FX ${fxLabel}`}
-          footLabel="Accounts + investments − debts"
-          badge={`↑ ${netWorthMeta.changePercent}% vs Jun`}
-          gradient="linear-gradient(140deg,#B44CF6,#7C3AED)"
-          icon={TrendingUp}
-        />,
-        <HeroSlide
-          key="cash"
-          revealed={isCardRevealed('cash')}
-          onReveal={() => revealCard('cash')}
-          label="Cash on hand"
-          amount={formatAmount(cashValue, 'IDR')}
-          sub={`liquid across ${accountsCount} accounts`}
-          footLabel="Banks + e-money + cash"
-          badge={`↑ ${cashOnHand.changePercent}% vs Jun`}
-          gradient="linear-gradient(140deg,#2DD4BF,#0EA5A0)"
-          icon={Landmark}
-        />,
-        <HeroSlide
-          key="port"
-          revealed={isCardRevealed('port')}
-          onReveal={() => revealCard('port')}
-          label="Portfolio"
-          amount={`≈ ${formatAmount(portfolioValue, 'IDR')}`}
-          sub="gold · stocks · reksadana · crypto"
-          footLabel={`+${formatAmount(portfolioGain, 'IDR')} all-time`}
-          badge={`↑ ${portfolioGainPercent.toFixed(1)}%`}
-          gradient="linear-gradient(140deg,#F6A93B,#EA7317)"
-          icon={TrendingUp}
-        />,
-        <HeroSlide
-          key="debt"
-          revealed={isCardRevealed('debt')}
-          onReveal={() => revealCard('debt')}
-          label="Total owed"
-          amount={formatAmount(debtValue, 'IDR')}
-          sub="credit cards + loans"
-          footLabel={`next due ${nextDue}`}
-          badge="Pay bills"
-          gradient="linear-gradient(140deg,#F87171,#DC2626)"
-          icon={CreditCard}
-        />,
-      ]}
-    </Carousel>
-  )
+  const slides = [
+    <HeroSlide
+      key="nw"
+      revealed={isCardRevealed('nw')}
+      onReveal={() => revealCard('nw')}
+      onIconClick={() => navigate('/analysis#networth')}
+      label="Net worth"
+      amount={formatAmount(netWorthValue, 'IDR')}
+      sub={`≈ consolidated in IDR · FX ${fxLabel}`}
+      footLabel="Accounts + investments − debts"
+      badge={`↑ ${netWorthMeta.changePercent}% vs Jun`}
+      gradient="linear-gradient(140deg,#B44CF6,#7C3AED)"
+      icon={TrendingUp}
+    />,
+    <HeroSlide
+      key="cash"
+      revealed={isCardRevealed('cash')}
+      onReveal={() => revealCard('cash')}
+      onIconClick={() => navigate('/analysis#cash')}
+      label="Cash on hand"
+      amount={formatAmount(cashValue, 'IDR')}
+      sub={`liquid across ${accountsCount} accounts`}
+      footLabel="Banks + e-money + cash"
+      badge={`↑ ${cashOnHand.changePercent}% vs Jun`}
+      gradient="linear-gradient(140deg,#2DD4BF,#0EA5A0)"
+      icon={Landmark}
+    />,
+    <HeroSlide
+      key="port"
+      revealed={isCardRevealed('port')}
+      onReveal={() => revealCard('port')}
+      onIconClick={() => navigate('/analysis#portfolio')}
+      label="Portfolio"
+      amount={`≈ ${formatAmount(portfolioValue, 'IDR')}`}
+      sub="gold · stocks · reksadana · crypto"
+      footLabel={`+${formatAmount(portfolioGain, 'IDR')} all-time`}
+      badge={`↑ ${portfolioGainPercent.toFixed(1)}%`}
+      gradient="linear-gradient(140deg,#F6A93B,#EA7317)"
+      icon={TrendingUp}
+    />,
+    <HeroSlide
+      key="debt"
+      revealed={isCardRevealed('debt')}
+      onReveal={() => revealCard('debt')}
+      onIconClick={() => navigate('/analysis#debt')}
+      label="Total owed"
+      amount={formatAmount(debtValue, 'IDR')}
+      sub="credit cards + loans"
+      footLabel={`next due ${nextDue}`}
+      badge="Pay bills"
+      gradient="linear-gradient(140deg,#F87171,#DC2626)"
+      icon={CreditCard}
+    />,
+  ]
+
+  if (layout === 'grid') {
+    return <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">{slides}</div>
+  }
+
+  return <Carousel>{slides}</Carousel>
 }
 
-function SpendingCard({ trendPoints, spend }: { trendPoints: string; spend: MonthlySpending }) {
+function SpendingCard({
+  trendPoints,
+  spend,
+  className = 'mt-[22px]',
+}: {
+  trendPoints: string
+  spend: MonthlySpending
+  className?: string
+}) {
   return (
-    <Surface className="mt-[22px]">
+    <Surface className={className}>
       <div className="flex items-baseline justify-between">
         <div className="text-[14px] font-bold">July spending</div>
         <div className="text-[11.5px] tnum" style={{ color: 'var(--text-3)' }}>
@@ -510,9 +476,9 @@ function SpendingCard({ trendPoints, spend }: { trendPoints: string; spend: Mont
   )
 }
 
-function AtRiskCard({ atRisk }: { atRisk: AtRiskItem[] }) {
+function AtRiskCard({ atRisk, className = 'mt-4' }: { atRisk: AtRiskItem[]; className?: string }) {
   return (
-    <Surface className="mt-4">
+    <Surface className={className}>
       <div className="flex items-baseline justify-between">
         <div className="text-[14px] font-bold">Budgets at risk</div>
         <Link to="/budgets" className="text-[11.5px]" style={{ color: 'var(--accent-link)' }}>
@@ -545,11 +511,11 @@ function AtRiskCard({ atRisk }: { atRisk: AtRiskItem[] }) {
   )
 }
 
-function RenewalsCard() {
+function RenewalsCard({ className = 'mt-4' }: { className?: string }) {
   const { items: subs } = useCollection<Subscription>('subscription')
   const subscriptions = [...subs].sort((a, b) => a.renewsInDays - b.renewsInDays)
   return (
-    <Surface className="mt-4">
+    <Surface className={className}>
       <div className="flex items-baseline justify-between">
         <div className="text-[14px] font-bold">Upcoming renewals</div>
         <Link to="/subscriptions" className="text-[11.5px]" style={{ color: 'var(--accent-link)' }}>
@@ -598,10 +564,10 @@ function RenewalsCard() {
   )
 }
 
-function RecentTransactionsCard({ txns }: { txns: Transaction[] }) {
+function RecentTransactionsCard({ txns, className = 'mt-4' }: { txns: Transaction[]; className?: string }) {
   const transactions = [...txns].sort((a, b) => (a.date < b.date ? 1 : -1))
   return (
-    <Surface className="mt-4">
+    <Surface className={className}>
       <div className="flex items-baseline justify-between">
         <div className="text-[14px] font-bold">Recent transactions</div>
         <Link to="/transactions" className="text-[11.5px]" style={{ color: 'var(--accent-link)' }}>
@@ -637,10 +603,138 @@ function RecentTransactionsCard({ txns }: { txns: Transaction[] }) {
   )
 }
 
+function CreditCardPanel({ card, txns, className = 'mt-4' }: { card: Account; txns: Transaction[]; className?: string }) {
+  const cardBalance = accountBalance(card, txns)
+  return (
+    <Surface className={className}>
+      <div className="flex items-baseline justify-between">
+        <div className="text-[14px] font-bold">Credit card</div>
+        <div className="text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
+          due {card.dueDate}
+        </div>
+      </div>
+      <div className="mt-2.5 flex items-baseline justify-between">
+        <div className="text-[12.5px]" style={{ color: 'var(--text-2)' }}>
+          {card.name} · {card.masked}
+        </div>
+        <div className="text-[15px] font-bold tnum" style={{ color: '#F87171' }}>
+          {formatAmount(cardBalance, card.currency)}
+        </div>
+      </div>
+      <div className="mt-2.5">
+        <ProgressBar percent={(Math.abs(cardBalance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
+      </div>
+      <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
+        <div>
+          {Math.round((Math.abs(cardBalance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, card.currency)} limit
+        </div>
+        <div>available {formatAmount(card.creditLimit! - Math.abs(cardBalance), card.currency)}</div>
+      </div>
+    </Surface>
+  )
+}
+
+function GoalsRow({
+  goals,
+  accounts,
+  txns,
+  portfolioValue,
+  fx,
+  className = 'mt-4',
+}: {
+  goals: Goal[]
+  accounts: Account[]
+  txns: Transaction[]
+  portfolioValue: number
+  fx: FxToIdr
+  className?: string
+}) {
+  return (
+    <div className={`${className} flex gap-3`}>
+      {goals.slice(0, 2).map((g) => {
+        const gSaved = goalSaved(g, goals, accounts, txns, portfolioValue, fx)
+        const gPercent = g.target > 0 ? Math.round((gSaved / g.target) * 100) : 0
+        return (
+          <Link to="/goals" key={g.id} className="flex-1">
+            <Surface className="!p-4">
+              <DonutRing percent={gPercent} color={g.color} />
+              <div className="mt-2.5 text-[12.5px] font-semibold">{g.name}</div>
+              <div className="mt-0.5 text-[10.5px]" style={{ color: g.color }}>
+                {g.statusText}
+              </div>
+            </Surface>
+          </Link>
+        )
+      })}
+    </div>
+  )
+}
+
+function PortfolioLinkCard({
+  portfolioValue,
+  gainIdr,
+  gainPercent,
+  className = 'mt-4',
+}: {
+  portfolioValue: number
+  gainIdr: number
+  gainPercent: number
+  className?: string
+}) {
+  return (
+    <Link to="/investments">
+      <Surface className={`${className} flex items-center gap-3`}>
+        <CategoryIcon icon={TrendingUp} color="#34D399" />
+        <div className="flex-1">
+          <div className="text-[13px] font-bold">Portfolio</div>
+          <div className="text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
+            ≈ {formatAmount(portfolioValue, 'IDR')}
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="text-[13px] font-bold tnum" style={{ color: '#34D399' }}>
+            +{formatAmount(gainIdr, 'IDR')}
+          </div>
+          <div className="text-[10.5px] tnum" style={{ color: '#34D399' }}>
+            ↑ {gainPercent.toFixed(1)}%
+          </div>
+        </div>
+      </Surface>
+    </Link>
+  )
+}
+
+function FullBreakdownLink({ className = 'mt-4' }: { className?: string }) {
+  return (
+    <Link
+      to="/summary"
+      className={`${className} flex items-center gap-3 rounded-[20px] border p-4`}
+      style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+    >
+      <div
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+        style={{ background: 'rgba(180,76,246,.16)', color: 'var(--accent-link)' }}
+      >
+        <BarChart3 size={20} strokeWidth={1.9} />
+      </div>
+      <div className="flex-1">
+        <div className="text-[13.5px] font-bold">Full financial breakdown</div>
+        <div className="text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+          Every metric in one place — net worth, cash, budgets, goals
+        </div>
+      </div>
+      <div className="text-[18px]" style={{ color: 'var(--text-3)' }}>
+        →
+      </div>
+    </Link>
+  )
+}
+
 function DesktopDashboard({
   owner,
   setOwner,
   trendPoints,
+  card,
   revealed,
   spend,
   netWorthValue,
@@ -654,6 +748,10 @@ function DesktopDashboard({
   nextDue,
   atRisk,
   ownedTxns,
+  goals,
+  accounts,
+  txns,
+  fx,
 }: {
   owner: Owner
   setOwner: (o: Owner) => void
@@ -663,6 +761,10 @@ function DesktopDashboard({
   spend: MonthlySpending
   atRisk: AtRiskItem[]
   ownedTxns: Transaction[]
+  goals: Goal[]
+  accounts: Account[]
+  txns: Transaction[]
+  fx: FxToIdr
 } & Omit<HeroCarouselProps, 'revealed'>) {
   const { active } = useProfile()
   return (
@@ -679,29 +781,31 @@ function DesktopDashboard({
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-3 gap-5">
-        <div className="col-span-1 flex flex-col gap-5">
-          <HeroCarousel
-            revealed={revealed}
-            netWorthValue={netWorthValue}
-            fxLabel={fxLabel}
-            cashValue={cashValue}
-            accountsCount={accountsCount}
-            portfolioValue={portfolioValue}
-            portfolioGain={portfolioGain}
-            portfolioGainPercent={portfolioGainPercent}
-            debtValue={debtValue}
-            nextDue={nextDue}
-          />
-          <AtRiskCard atRisk={atRisk} />
-        </div>
-        <div className="col-span-1 flex flex-col gap-5">
-          <SpendingCard trendPoints={trendPoints} spend={spend} />
-        </div>
-        <div className="col-span-1 flex flex-col gap-5">
-          <RenewalsCard />
-          <RecentTransactionsCard txns={ownedTxns} />
-        </div>
+      <div className="mt-6">
+        <HeroCards
+          layout="grid"
+          revealed={revealed}
+          netWorthValue={netWorthValue}
+          fxLabel={fxLabel}
+          cashValue={cashValue}
+          accountsCount={accountsCount}
+          portfolioValue={portfolioValue}
+          portfolioGain={portfolioGain}
+          portfolioGainPercent={portfolioGainPercent}
+          debtValue={debtValue}
+          nextDue={nextDue}
+        />
+      </div>
+
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        <SpendingCard trendPoints={trendPoints} spend={spend} className="" />
+        <AtRiskCard atRisk={atRisk} className="" />
+        {card && <CreditCardPanel card={card} txns={txns} className="" />}
+        <RenewalsCard className="" />
+        <GoalsRow goals={goals} accounts={accounts} txns={txns} portfolioValue={portfolioValue} fx={fx} className="" />
+        <PortfolioLinkCard portfolioValue={portfolioValue} gainIdr={portfolioGain} gainPercent={portfolioGainPercent} className="" />
+        <RecentTransactionsCard txns={ownedTxns} className="" />
+        <FullBreakdownLink className="" />
       </div>
     </>
   )
