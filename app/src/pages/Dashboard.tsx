@@ -31,6 +31,7 @@ import {
   monthlySpending,
   budgetsWithDerivedSpent,
   liveInputs,
+  accountBalance,
   type MonthlySpending,
 } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
@@ -168,31 +169,34 @@ export function Dashboard() {
         <AtRiskCard atRisk={atRisk} />
 
         {/* Credit card */}
-        {card && (
-          <Surface className="mt-4">
-            <div className="flex items-baseline justify-between">
-              <div className="text-[14px] font-bold">Credit card</div>
-              <div className="text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
-                due {card.dueDate}
+        {card && (() => {
+          const cardBalance = accountBalance(card, txns)
+          return (
+            <Surface className="mt-4">
+              <div className="flex items-baseline justify-between">
+                <div className="text-[14px] font-bold">Credit card</div>
+                <div className="text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
+                  due {card.dueDate}
+                </div>
               </div>
-            </div>
-            <div className="mt-2.5 flex items-baseline justify-between">
-              <div className="text-[12.5px]" style={{ color: 'var(--text-2)' }}>
-                {card.name} · {card.masked}
+              <div className="mt-2.5 flex items-baseline justify-between">
+                <div className="text-[12.5px]" style={{ color: 'var(--text-2)' }}>
+                  {card.name} · {card.masked}
+                </div>
+                <div className="text-[15px] font-bold tnum" style={{ color: '#F87171' }}>
+                  {formatAmount(cardBalance, card.currency)}
+                </div>
               </div>
-              <div className="text-[15px] font-bold tnum" style={{ color: '#F87171' }}>
-                {formatAmount(card.balance, card.currency)}
+              <div className="mt-2.5">
+                <ProgressBar percent={(Math.abs(cardBalance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
               </div>
-            </div>
-            <div className="mt-2.5">
-              <ProgressBar percent={(Math.abs(card.balance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
-            </div>
-            <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
-              <div>{Math.round((Math.abs(card.balance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, card.currency)} limit</div>
-              <div>available {formatAmount(card.creditLimit! - Math.abs(card.balance), card.currency)}</div>
-            </div>
-          </Surface>
-        )}
+              <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
+                <div>{Math.round((Math.abs(cardBalance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, card.currency)} limit</div>
+                <div>available {formatAmount(card.creditLimit! - Math.abs(cardBalance), card.currency)}</div>
+              </div>
+            </Surface>
+          )
+        })()}
 
         <RenewalsCard />
 

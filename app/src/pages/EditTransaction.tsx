@@ -35,18 +35,33 @@ export function EditTransaction() {
       const matched = original.accountId
         ? accounts.find((a) => a.id === original.accountId)
         : accounts.find((a) => a.name === original.account)
-      setAccountId(matched?.id ?? accounts[0].id)
-      setToAccountId(original.toAccountId ?? '')
+      const resolvedAccountId = matched?.id ?? accounts[0].id
+      setAccountId(resolvedAccountId)
+      const fallbackDestination = accounts.find((a) => a.id !== resolvedAccountId)
+      setToAccountId(original.toAccountId ?? fallbackDestination?.id ?? '')
       setDate(original.date)
       setType(original.type)
     }
   }, [original, accounts])
 
+  // Keep the destination account valid whenever the type is (or becomes) transfer,
+  // e.g. when the user switches the type pill to "transfer" after initial load,
+  // or picks a source account that matches the current destination.
+  useEffect(() => {
+    if (!initialized.current) return
+    if (type !== 'transfer') return
+    if (toAccountId && toAccountId !== accountId) return
+    const fallback = accounts.find((a) => a.id !== accountId)
+    if (fallback) setToAccountId(fallback.id)
+  }, [type, accountId, toAccountId, accounts])
+
   const parsed = parseShorthandAmount(amount)
+  const transferInvalid = type === 'transfer' && (!toAccountId || toAccountId === accountId)
+  const canSave = !!original && parsed !== null && parsed > 0 && !transferInvalid
 
   async function save() {
-    if (!original || parsed === null || parsed <= 0) return
-    const signedAmount = type === 'expense' ? -parsed : parsed
+    if (!canSave || !original) return
+    const signedAmount = type === 'expense' ? -parsed! : parsed!
     const selectedAccount = accounts.find((a) => a.id === accountId)
     await putTransaction({
       ...original,
@@ -54,7 +69,7 @@ export function EditTransaction() {
       category,
       account: selectedAccount?.name ?? original.account,
       accountId: selectedAccount?.id ?? original.accountId,
-      ...(original.type === 'transfer' && original.toAccountId ? { toAccountId: toAccountId || original.toAccountId } : {}),
+      toAccountId: type === 'transfer' ? toAccountId : undefined,
       amount: signedAmount,
       date,
       type,
@@ -142,7 +157,7 @@ export function EditTransaction() {
         })}
       </div>
 
-      {original.type === 'transfer' && original.toAccountId && (
+      {type === 'transfer' && (
         <>
           <FieldLabel>Destination account</FieldLabel>
           <div className="mt-2.5 flex flex-wrap gap-2">
@@ -178,7 +193,13 @@ export function EditTransaction() {
         style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
       />
 
-      <SaveButton label="Save changes" onClick={save} />
+      {transferInvalid && (
+        <div className="mt-3 text-center text-[12px]" style={{ color: '#F87171' }}>
+          Pick a destination account different from the source account.
+        </div>
+      )}
+
+      <SaveButton label="Save changes" onClick={save} disabled={!canSave} />
 
       <button
         onClick={handleDelete}

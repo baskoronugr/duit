@@ -22,6 +22,7 @@ import {
   incomeThisMonthIdr,
   budgetsWithDerivedSpent,
   liveInputs,
+  accountBalance,
 } from '../data/aggregates'
 import { toIdr } from '../data/derive'
 import { usePrices } from '../data/PricesContext'
@@ -236,7 +237,7 @@ export function Summary() {
       <SectionTitle>By owner</SectionTitle>
       <Surface className="mt-2 !px-[18px] !py-1">
         {(['Bas', 'Tere'] as const).map((o, i, arr) => {
-          const bal = accounts.filter((a) => a.owner === o && a.type !== 'credit_card').reduce((s, a) => s + toIdr(a.balance, a.currency, fx), 0)
+          const bal = accounts.filter((a) => a.owner === o && a.type !== 'credit_card').reduce((s, a) => s + toIdr(accountBalance(a, txns), a.currency, fx), 0)
           return (
             <BreakdownRow
               key={o}

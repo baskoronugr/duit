@@ -87,11 +87,20 @@ export function OwnerToggle({ value, onChange }: { value: string; onChange: (v: 
   return <Pills options={['Bas', 'Tere']} value={value} onChange={onChange} />
 }
 
-export function SaveButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function SaveButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+}) {
   return (
     <button
       onClick={onClick}
-      className="mt-7 flex h-14 w-full items-center justify-center rounded-full text-[15px] font-bold text-white shadow-[0_10px_26px_rgba(124,58,237,0.4)]"
+      disabled={disabled}
+      className="mt-7 flex h-14 w-full items-center justify-center rounded-full text-[15px] font-bold text-white shadow-[0_10px_26px_rgba(124,58,237,0.4)] disabled:opacity-40"
       style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
     >
       {label}

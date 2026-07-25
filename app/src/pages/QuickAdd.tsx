@@ -195,11 +195,6 @@ export function QuickAdd() {
                 }
               >
                 {a.name}
-                {active && (
-                  <span className="tnum" style={{ color: 'var(--accent-link)' }}>
-                    {formatAmount(a.balance, a.currency)}
-                  </span>
-                )}
               </button>
             )
           })}
