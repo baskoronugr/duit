@@ -37,12 +37,13 @@ export function EditGoal() {
     }
   }, [original])
 
-  // Default the pocket picker to the first account if the user switches backing
-  // to "pocket" and no pocket account is set yet.
+  // Default the pocket picker to the first pocket account (falling back to any account if
+  // there's no pocket) if the user switches backing to "pocket" and no pocket account is set yet.
   useEffect(() => {
     if (!initialized.current) return
     if (backing === 'pocket' && !pocketAccountId && accounts.length > 0) {
-      setPocketAccountId(accounts[0].id)
+      const firstPocket = accounts.find((a) => a.type === 'pocket')
+      setPocketAccountId((firstPocket ?? accounts[0]).id)
     }
   }, [backing, pocketAccountId, accounts])
 

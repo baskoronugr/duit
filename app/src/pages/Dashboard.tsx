@@ -15,12 +15,12 @@ import { useCollection } from '../data/useCollection'
 import {
   netWorth as netWorthMeta,
   monthlySpending as spendingHistory,
-  goals,
   cashOnHand,
   type Account,
   type Transaction,
   type Holding,
   type BudgetCategory,
+  type Goal,
   type Subscription,
 } from '../data/mockData'
 import {
@@ -32,6 +32,7 @@ import {
   budgetsWithDerivedSpent,
   liveInputs,
   accountBalance,
+  goalSaved,
   type MonthlySpending,
 } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
@@ -91,6 +92,7 @@ export function Dashboard() {
   const { items: txns } = useCollection<Transaction>('transaction')
   const { items: holdings } = useCollection<Holding>('holding')
   const { items: budgets } = useCollection<BudgetCategory>('budget')
+  const { items: goals } = useCollection<Goal>('goal')
   const { meta } = usePrices() // subscribe so the page re-renders when live prices refresh
   const { fx, cryptoUsd } = liveInputs()
 
@@ -201,17 +203,21 @@ export function Dashboard() {
         <RenewalsCard />
 
         <div className="mt-4 flex gap-3">
-          {goals.slice(0, 2).map((g) => (
-            <Link to="/goals" key={g.id} className="flex-1">
-              <Surface className="!p-4">
-                <DonutRing percent={Math.round((g.saved / g.target) * 100)} color={g.color} />
-                <div className="mt-2.5 text-[12.5px] font-semibold">{g.name}</div>
-                <div className="mt-0.5 text-[10.5px]" style={{ color: g.color }}>
-                  {g.statusText}
-                </div>
-              </Surface>
-            </Link>
-          ))}
+          {goals.slice(0, 2).map((g) => {
+            const gSaved = goalSaved(g, goals, accounts, txns, port.currentValueIdr, fx)
+            const gPercent = g.target > 0 ? Math.round((gSaved / g.target) * 100) : 0
+            return (
+              <Link to="/goals" key={g.id} className="flex-1">
+                <Surface className="!p-4">
+                  <DonutRing percent={gPercent} color={g.color} />
+                  <div className="mt-2.5 text-[12.5px] font-semibold">{g.name}</div>
+                  <div className="mt-0.5 text-[10.5px]" style={{ color: g.color }}>
+                    {g.statusText}
+                  </div>
+                </Surface>
+              </Link>
+            )
+          })}
         </div>
 
         <Link to="/investments">

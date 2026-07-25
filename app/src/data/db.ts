@@ -93,13 +93,19 @@ export async function seedIfEmpty(): Promise<void> {
   await seedCollection('income', seedIncome)
 }
 
+/** True when `err` is a PouchDB write conflict (another writer already applied this doc). */
+function isConflict(err: unknown): boolean {
+  const e = err as { status?: number; name?: string } | undefined
+  return e?.status === 409 || e?.name === 'conflict'
+}
+
 /**
  * Backfills `Account.openingBalance` and `Transaction.accountId`/`toAccountId` on data that was
  * seeded/entered before those fields existed (see docs/superpowers/specs/2026-07-23-ledger-foundation-design.md).
  * Safe to call on every load: `computeLedgerMigration` only returns patches for docs that still
  * need them, so an already-migrated store produces zero writes.
  */
-export async function migrateLedger(): Promise<void> {
+async function doMigrateLedger(): Promise<void> {
   const accounts = await listAccounts()
   const txns = await listTransactions()
   const patches = computeLedgerMigration(accounts, txns)
@@ -108,18 +114,28 @@ export async function migrateLedger(): Promise<void> {
   for (const p of patches.txns) {
     const t = txnById.get(p.id)
     if (!t) continue
-    await putEntity('transaction', {
-      ...t,
-      accountId: p.accountId,
-      ...(p.toAccountId ? { toAccountId: p.toAccountId } : {}),
-    })
+    try {
+      await putEntity('transaction', {
+        ...t,
+        accountId: p.accountId,
+        ...(p.toAccountId ? { toAccountId: p.toAccountId } : {}),
+      })
+    } catch (err) {
+      if (!isConflict(err)) throw err
+      console.warn(`migrateLedger: conflict writing transaction ${p.id}, already migrated by another pass`)
+    }
   }
 
   const accountById = new Map(accounts.map((a) => [a.id, a]))
   for (const p of patches.accounts) {
     const a = accountById.get(p.id)
     if (!a) continue
-    await putEntity('account', { ...a, openingBalance: p.openingBalance })
+    try {
+      await putEntity('account', { ...a, openingBalance: p.openingBalance })
+    } catch (err) {
+      if (!isConflict(err)) throw err
+      console.warn(`migrateLedger: conflict writing account ${p.id}, already migrated by another pass`)
+    }
   }
 }
 
@@ -128,7 +144,7 @@ export async function migrateLedger(): Promise<void> {
  * existed. Safe to call on every load: `computeGoalsMigration` only returns patches for goals
  * still missing `backing`, so an already-migrated store produces zero writes.
  */
-export async function migrateGoals(): Promise<void> {
+async function doMigrateGoals(): Promise<void> {
   const goals = await listGoals()
   const patches = computeGoalsMigration(goals)
 
@@ -136,8 +152,26 @@ export async function migrateGoals(): Promise<void> {
   for (const p of patches.goals) {
     const g = goalById.get(p.id)
     if (!g) continue
-    await putEntity('goal', { ...g, backing: p.backing })
+    try {
+      await putEntity('goal', { ...g, backing: p.backing })
+    } catch (err) {
+      if (!isConflict(err)) throw err
+      console.warn(`migrateGoals: conflict writing goal ${p.id}, already migrated by another pass`)
+    }
   }
+}
+
+// Module-level in-flight promises so concurrent callers (e.g. React StrictMode's double-invoked
+// startup effect) share a single migration pass instead of racing two read-then-write cycles
+// against the same docs (which produces PouchDB 409 conflicts on the second writer).
+let ledgerMigration: Promise<void> | null = null
+export function migrateLedger(): Promise<void> {
+  return (ledgerMigration ??= doMigrateLedger())
+}
+
+let goalsMigration: Promise<void> | null = null
+export function migrateGoals(): Promise<void> {
+  return (goalsMigration ??= doMigrateGoals())
 }
 
 // ---- typed helpers --------------------------------------------------------

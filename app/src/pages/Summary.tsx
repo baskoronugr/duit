@@ -5,12 +5,12 @@ import { ProgressBar } from '../components/ProgressBar'
 import { formatAmount } from '../data/currency'
 import {
   netWorth as netWorthMeta,
-  goals,
   subscriptions,
   type Account,
   type Transaction,
   type Holding,
   type BudgetCategory,
+  type Goal,
 } from '../data/mockData'
 import { useCollection } from '../data/useCollection'
 import {
@@ -23,6 +23,7 @@ import {
   budgetsWithDerivedSpent,
   liveInputs,
   accountBalance,
+  goalSaved,
 } from '../data/aggregates'
 import { toIdr } from '../data/derive'
 import { usePrices } from '../data/PricesContext'
@@ -64,6 +65,7 @@ export function Summary() {
   const { items: txns } = useCollection<Transaction>('transaction')
   const { items: holdings } = useCollection<Holding>('holding')
   const { items: budgets } = useCollection<BudgetCategory>('budget')
+  const { items: goals } = useCollection<Goal>('goal')
   usePrices() // subscribe so the page re-renders when live prices refresh
   const { fx, cryptoUsd } = liveInputs()
 
@@ -85,7 +87,7 @@ export function Summary() {
   const derivedBudgets = budgetsWithDerivedSpent(budgets, txns, fx, y, m0)
   const budgetTotal = derivedBudgets.reduce((s, c) => s + c.budget, 0)
   const budgetSpent = derivedBudgets.reduce((s, c) => s + c.spent, 0)
-  const goalsSaved = goals.reduce((s, g) => s + g.saved, 0)
+  const goalsSaved = goals.reduce((s, g) => s + goalSaved(g, goals, accounts, txns, port.currentValueIdr, fx), 0)
   const goalsTarget = goals.reduce((s, g) => s + g.target, 0)
   const maxTrend = Math.max(...nwTrend)
   const minTrend = Math.min(...nwTrend)

@@ -80,7 +80,7 @@ export function Goals() {
 
       {goals.map((g) => {
         const saved = savedFor(g)
-        const percent = Math.round((saved / g.target) * 100)
+        const percent = g.target > 0 ? Math.round((saved / g.target) * 100) : 0
         return (
           <Surface
             className="mt-3.5 cursor-pointer"

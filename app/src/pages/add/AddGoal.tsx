@@ -24,11 +24,13 @@ export function AddGoal() {
   const existingWeight = goals.reduce((s, g) => s + g.weight, 0)
   const newTotal = existingWeight + weight
 
-  // Default the pocket picker to the first account once accounts load, so the
-  // picker never sits unselected when the user switches backing to "pocket".
+  // Default the pocket picker to the first pocket account once accounts load (falling back to
+  // any account if there's no pocket), so the picker never sits unselected when the user
+  // switches backing to "pocket".
   useEffect(() => {
     if (backing === 'pocket' && !pocketAccountId && accounts.length > 0) {
-      setPocketAccountId(accounts[0].id)
+      const firstPocket = accounts.find((a) => a.type === 'pocket')
+      setPocketAccountId((firstPocket ?? accounts[0]).id)
     }
   }, [backing, pocketAccountId, accounts])
 
