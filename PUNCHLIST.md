@@ -18,7 +18,14 @@ Bas will test the current build and give feedback before I build the next items.
   (verified live: cash 170,107,143 unchanged). Add/edit flows pick real accounts. Dashboard,
   Summary, Accounts hero+credit-card, Settings show derived. 52 tests. Reviewed + fixed
   (incl. an EditTransaction one-legged-transfer bug). Spec: `docs/superpowers/specs/2026-07-23-ledger-foundation-design.md`.
-- [ ] **Goal `saved` derived from a backing source** — Spec 2 (goals/savings model below).
+- [x] **Goal `saved` derived + goal edit/delete — DONE (Spec 2, branch `feat/goals-savings`).**
+  Exclusive backing (manual/pocket/portfolio); pocket→derived pocket balance, portfolio→weighted
+  share, manual→stored. Goals page + Dashboard + Summary show derived saved; savings pacing from
+  real income; goal edit/delete + backing picker (add & edit). Migration defaults existing goals
+  to manual (no jump), concurrency-safe. 65 tests. Reviewed + fixed. Verified live (fresh seed:
+  Dana Darurat/Trip Jepang = Pocket, derived correctly). Spec: `docs/superpowers/specs/2026-07-23-goals-savings-design.md`.
+  RESIDUAL (minor): Goals "currently saving" figure is circular (= the 20% pot, not real
+  contributions) — needs a real monthly-contribution concept to be meaningful.
 - [ ] **Accounts page money-map rebuild** — the "Total money" header + Jago/Jenius/GoPay/Cash
   rows are still hardcoded M1 mock (fictional accounts not in the real 6-account seed), so they
   disagree with the derived Dashboard cash. Needs a small decision on which accounts should
