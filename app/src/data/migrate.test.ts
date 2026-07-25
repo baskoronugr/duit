@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { resolveAccountId, parseTransferDestId, backCalcOpeningBalance, computeLedgerMigration } from './migrate'
+import {
+  resolveAccountId,
+  parseTransferDestId,
+  backCalcOpeningBalance,
+  computeLedgerMigration,
+  computeGoalsMigration,
+} from './migrate'
 import { accountBalance } from './aggregates'
-import type { Account, Transaction } from './mockData'
+import type { Account, Transaction, Goal } from './mockData'
 
 function account(overrides: Partial<Account>): Account {
   return {
@@ -214,5 +220,43 @@ describe('computeLedgerMigration', () => {
     const migratedTxn = txn({ id: 't1', accountId: 'bca-utama', account: 'BCA Utama' })
     const patches = computeLedgerMigration([migratedAccount], [migratedTxn])
     expect(patches).toEqual({ txns: [], accounts: [] })
+  })
+})
+
+function goal(overrides: Partial<Goal>): Goal {
+  return {
+    id: 'g',
+    name: 'Goal',
+    owner: 'Bas',
+    weight: 10,
+    target: 1_000_000,
+    saved: 0,
+    currency: 'IDR',
+    status: 'on-track',
+    statusText: 'on track',
+    color: '#000000',
+    backing: 'manual',
+    ...overrides,
+  }
+}
+
+describe('computeGoalsMigration', () => {
+  it('backfills backing:"manual" on a goal missing the field, keeping its stored saved value', () => {
+    const legacyGoal = { ...goal({ id: 'g1', saved: 4_200_000 }), backing: undefined } as unknown as Goal
+    const patches = computeGoalsMigration([legacyGoal])
+    expect(patches.goals).toEqual([{ id: 'g1', backing: 'manual' }])
+  })
+
+  it('is idempotent: a goal that already has backing produces no patch', () => {
+    const migrated = goal({ id: 'g1', backing: 'pocket', pocketAccountId: 'acc' })
+    const patches = computeGoalsMigration([migrated])
+    expect(patches.goals).toEqual([])
+  })
+
+  it('handles a mix of migrated and unmigrated goals', () => {
+    const legacyGoal = { ...goal({ id: 'g1' }), backing: undefined } as unknown as Goal
+    const migratedGoal = goal({ id: 'g2', backing: 'portfolio' })
+    const patches = computeGoalsMigration([legacyGoal, migratedGoal])
+    expect(patches.goals).toEqual([{ id: 'g1', backing: 'manual' }])
   })
 })

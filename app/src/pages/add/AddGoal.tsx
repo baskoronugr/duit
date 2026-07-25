@@ -35,6 +35,7 @@ export function AddGoal() {
       status: 'on-track',
       statusText: targetDate ? `target ${targetDate}` : 'just started',
       color: '#34D399',
+      backing: 'manual',
     })
     navigate('/goals')
   }

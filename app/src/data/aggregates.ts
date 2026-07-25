@@ -1,4 +1,4 @@
-import type { Account, Transaction, Holding, BudgetCategory } from './mockData'
+import type { Account, Transaction, Holding, BudgetCategory, Goal } from './mockData'
 import { toIdr, monthTotals, spentByCategory, inMonth } from './derive'
 import { getFxToIdr, getCryptoUsd, CRYPTO_IDS, type FxToIdr } from './prices'
 
@@ -191,6 +191,53 @@ export function budgetsWithDerivedSpent(
 ): BudgetCategory[] {
   const byCategory = spentByCategory(txns, year, month0, fx)
   return budgets.map((b) => ({ ...b, spent: byCategory[b.name] ?? 0 }))
+}
+
+/**
+ * A goal's saved amount, derived per its exclusive backing kind:
+ * - manual: the stored `saved` value.
+ * - pocket: the derived balance of `pocketAccountId`, converted to IDR (0 if unresolved).
+ * - portfolio: the goal's weighted share of `portfolioValueIdr`, weighted against only the other
+ *   portfolio-backed goals (0 if that denominator is 0).
+ */
+export function goalSaved(
+  goal: Goal,
+  goals: Goal[],
+  accounts: Account[],
+  txns: Transaction[],
+  portfolioValueIdr: number,
+  fx: FxToIdr
+): number {
+  if (goal.backing === 'manual') return goal.saved
+
+  if (goal.backing === 'pocket') {
+    const pocket = accounts.find((a) => a.id === goal.pocketAccountId)
+    if (!pocket) return 0
+    return toIdr(accountBalance(pocket, txns), pocket.currency, fx)
+  }
+
+  // portfolio
+  const denom = goals.filter((g) => g.backing === 'portfolio').reduce((sum, g) => sum + g.weight, 0)
+  if (denom <= 0) return 0
+  return (goal.weight / denom) * portfolioValueIdr
+}
+
+export interface GoalMonthlyTarget {
+  goalId: string
+  monthlyTarget: number
+}
+
+/**
+ * Splits a savings pot (incomeIdr * rate%) across goals proportional to their weight.
+ * Returns one entry per goal; all entries are 0 when total weight is 0.
+ */
+export function savingsPlan(goals: Goal[], incomeIdr: number, rate = 20): GoalMonthlyTarget[] {
+  const pot = incomeIdr * (rate / 100)
+  const totalWeight = goals.reduce((sum, g) => sum + g.weight, 0)
+  return goals.map((g) => ({
+    goalId: g.id,
+    monthlyTarget: totalWeight > 0 ? (g.weight / totalWeight) * pot : 0,
+  }))
 }
 
 /** The only function that touches the live price services — pages call this to get current fx + crypto inputs. */

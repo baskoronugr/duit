@@ -15,7 +15,7 @@ import {
   type Subscription,
   type IncomeEntry,
 } from './mockData'
-import { computeLedgerMigration } from './migrate'
+import { computeLedgerMigration, computeGoalsMigration } from './migrate'
 
 /**
  * Local-first data layer.
@@ -120,6 +120,23 @@ export async function migrateLedger(): Promise<void> {
     const a = accountById.get(p.id)
     if (!a) continue
     await putEntity('account', { ...a, openingBalance: p.openingBalance })
+  }
+}
+
+/**
+ * Backfills `Goal.backing` (defaulting to `'manual'`) on goals seeded/entered before that field
+ * existed. Safe to call on every load: `computeGoalsMigration` only returns patches for goals
+ * still missing `backing`, so an already-migrated store produces zero writes.
+ */
+export async function migrateGoals(): Promise<void> {
+  const goals = await listGoals()
+  const patches = computeGoalsMigration(goals)
+
+  const goalById = new Map(goals.map((g) => [g.id, g]))
+  for (const p of patches.goals) {
+    const g = goalById.get(p.id)
+    if (!g) continue
+    await putEntity('goal', { ...g, backing: p.backing })
   }
 }
 

@@ -10,8 +10,10 @@ import {
   monthlySpending,
   incomeThisMonthIdr,
   budgetsWithDerivedSpent,
+  goalSaved,
+  savingsPlan,
 } from './aggregates'
-import type { Account, Transaction, Holding, BudgetCategory } from './mockData'
+import type { Account, Transaction, Holding, BudgetCategory, Goal } from './mockData'
 import type { FxToIdr } from './prices'
 
 const fx: FxToIdr = { IDR: 1, USD: 16_000, JPY: 100, SGD: 12_000, CNY: 2_200 }
@@ -341,5 +343,102 @@ describe('monthlySpending / incomeThisMonthIdr / budgetsWithDerivedSpent', () =>
 
     const derived = budgetsWithDerivedSpent(usdBudgets, usdTxns, customFx, 2026, 6)
     expect(derived).toEqual([{ ...usdBudgets[0], spent: 200_000 }])
+  })
+})
+
+function goal(overrides: Partial<Goal>): Goal {
+  return {
+    id: 'g',
+    name: 'Goal',
+    owner: 'Bas',
+    weight: 10,
+    target: 1_000_000,
+    saved: 0,
+    currency: 'IDR',
+    status: 'on-track',
+    statusText: 'on track',
+    color: '#000000',
+    backing: 'manual',
+    ...overrides,
+  }
+}
+
+describe('goalSaved', () => {
+  it('manual: returns the stored saved value', () => {
+    const g = goal({ backing: 'manual', saved: 4_200_000 })
+    expect(goalSaved(g, [g], [], [], 0, fx)).toBe(4_200_000)
+  })
+
+  it('pocket: returns the derived pocket account balance converted to IDR', () => {
+    const pocket = account({ id: 'jago-trip', type: 'pocket', currency: 'IDR', openingBalance: 18_800_000 })
+    const g = goal({ backing: 'pocket', pocketAccountId: 'jago-trip', saved: 999 })
+    const txns: Transaction[] = [txn({ accountId: 'jago-trip', type: 'income', amount: 200_000 })]
+    // derived: 18,800,000 + 200,000 = 19,000,000
+    expect(goalSaved(g, [g], [pocket], txns, 0, fx)).toBe(19_000_000)
+  })
+
+  it('pocket: applies fx conversion for a non-IDR pocket account', () => {
+    const pocket = account({ id: 'usd-pocket', type: 'pocket', currency: 'USD', openingBalance: 100 })
+    const g = goal({ backing: 'pocket', pocketAccountId: 'usd-pocket' })
+    expect(goalSaved(g, [g], [pocket], [], 0, fx)).toBe(100 * 16_000)
+  })
+
+  it('pocket: returns 0 when the pocketAccountId does not resolve', () => {
+    const g = goal({ backing: 'pocket', pocketAccountId: 'missing', saved: 999 })
+    expect(goalSaved(g, [g], [], [], 0, fx)).toBe(0)
+  })
+
+  it('portfolio: returns the weighted share among portfolio-backed goals only', () => {
+    const g1 = goal({ id: 'g1', backing: 'portfolio', weight: 30 })
+    const g2 = goal({ id: 'g2', backing: 'portfolio', weight: 70 })
+    const g3 = goal({ id: 'g3', backing: 'manual', weight: 100, saved: 1 }) // excluded from denominator
+    const allGoals = [g1, g2, g3]
+    // portfolioValueIdr = 100,000,000; g1 share = 30/100 * 100,000,000 = 30,000,000
+    expect(goalSaved(g1, allGoals, [], [], 100_000_000, fx)).toBe(30_000_000)
+    // g2 share = 70/100 * 100,000,000 = 70,000,000
+    expect(goalSaved(g2, allGoals, [], [], 100_000_000, fx)).toBe(70_000_000)
+  })
+
+  it('portfolio: guards divide-by-zero when there are no portfolio-backed goals', () => {
+    const g1 = goal({ id: 'g1', backing: 'portfolio', weight: 30 })
+    const manualOnly = goal({ id: 'g2', backing: 'manual', weight: 70 })
+    expect(goalSaved(g1, [manualOnly], [], [], 100_000_000, fx)).toBe(0)
+  })
+})
+
+describe('savingsPlan', () => {
+  it('splits the savings pot proportional to weight, summing to incomeIdr * rate%', () => {
+    const g1 = goal({ id: 'g1', weight: 30 })
+    const g2 = goal({ id: 'g2', weight: 45 })
+    const g3 = goal({ id: 'g3', weight: 25 })
+    const plan = savingsPlan([g1, g2, g3], 41_300_000, 20)
+    // pot = 41,300,000 * 0.2 = 8,260,000
+    expect(plan).toEqual([
+      { goalId: 'g1', monthlyTarget: 0.3 * 8_260_000 },
+      { goalId: 'g2', monthlyTarget: 0.45 * 8_260_000 },
+      { goalId: 'g3', monthlyTarget: 0.25 * 8_260_000 },
+    ])
+    const sum = plan.reduce((s, p) => s + p.monthlyTarget, 0)
+    expect(sum).toBeCloseTo(8_260_000, 6)
+  })
+
+  it('defaults rate to 20%', () => {
+    const g1 = goal({ id: 'g1', weight: 100 })
+    const plan = savingsPlan([g1], 10_000_000)
+    expect(plan).toEqual([{ goalId: 'g1', monthlyTarget: 2_000_000 }])
+  })
+
+  it('guards divide-by-zero: all targets are 0 when total weight is 0', () => {
+    const g1 = goal({ id: 'g1', weight: 0 })
+    const g2 = goal({ id: 'g2', weight: 0 })
+    const plan = savingsPlan([g1, g2], 10_000_000, 20)
+    expect(plan).toEqual([
+      { goalId: 'g1', monthlyTarget: 0 },
+      { goalId: 'g2', monthlyTarget: 0 },
+    ])
+  })
+
+  it('returns an empty array for an empty goal list', () => {
+    expect(savingsPlan([], 10_000_000)).toEqual([])
   })
 })

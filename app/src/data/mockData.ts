@@ -90,13 +90,17 @@ export interface Goal {
   status: 'on-track' | 'behind'
   statusText: string
   color: string
+  /** Exclusive backing: how `saved` is derived. 'manual' keeps the stored `saved` value. */
+  backing: 'manual' | 'pocket' | 'portfolio'
+  /** Required when backing === 'pocket': the account whose derived balance is this goal's `saved`. */
+  pocketAccountId?: string
 }
 
 export const goals: Goal[] = [
-  { id: 'trip-jepang', name: 'Trip Jepang', owner: 'Bas', weight: 30, target: 40_000_000, saved: 18_800_000, currency: 'IDR', status: 'behind', statusText: '2 months behind', color: '#F59E0B' },
-  { id: 'emergency', name: 'Dana Darurat', owner: 'Bas', weight: 45, target: 60_000_000, saved: 38_500_000, currency: 'IDR', status: 'on-track', statusText: 'on track · Nov 2026', color: '#34D399' },
-  { id: 'phone', name: 'New Phone', owner: 'Bas', weight: 15, target: 15_000_000, saved: 4_200_000, currency: 'IDR', status: 'on-track', statusText: 'on track · Jan 2027', color: '#34D399' },
-  { id: 'umrah', name: 'Umrah', owner: 'Tere', weight: 10, target: 45_000_000, saved: 6_100_000, currency: 'IDR', status: 'behind', statusText: '1 month behind', color: '#F59E0B' },
+  { id: 'trip-jepang', name: 'Trip Jepang', owner: 'Bas', weight: 30, target: 40_000_000, saved: 18_800_000, currency: 'IDR', status: 'behind', statusText: '2 months behind', color: '#F59E0B', backing: 'pocket', pocketAccountId: 'jago-trip' },
+  { id: 'emergency', name: 'Dana Darurat', owner: 'Bas', weight: 45, target: 60_000_000, saved: 38_500_000, currency: 'IDR', status: 'on-track', statusText: 'on track · Nov 2026', color: '#34D399', backing: 'pocket', pocketAccountId: 'bca-emergency' },
+  { id: 'phone', name: 'New Phone', owner: 'Bas', weight: 15, target: 15_000_000, saved: 4_200_000, currency: 'IDR', status: 'on-track', statusText: 'on track · Jan 2027', color: '#34D399', backing: 'manual' },
+  { id: 'umrah', name: 'Umrah', owner: 'Tere', weight: 10, target: 45_000_000, saved: 6_100_000, currency: 'IDR', status: 'behind', statusText: '1 month behind', color: '#F59E0B', backing: 'manual' },
 ]
 
 export interface Holding {

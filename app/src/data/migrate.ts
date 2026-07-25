@@ -1,4 +1,4 @@
-import type { Account, Transaction } from './mockData'
+import type { Account, Transaction, Goal } from './mockData'
 import { txnDelta } from './aggregates'
 
 /**
@@ -71,4 +71,22 @@ export function computeLedgerMigration(accounts: Account[], txns: Transaction[])
   }
 
   return { txns: txnPatches, accounts: accountPatches }
+}
+
+export interface GoalsMigrationPatches {
+  goals: { id: string; backing: 'manual' }[]
+}
+
+/**
+ * Pure planner: goals seeded/entered before `Goal.backing` existed default to `'manual'`, keeping
+ * their current `saved` value untouched (no visible change until the user re-assigns a backing).
+ * Idempotent — a goal that already has a `backing` produces no patch.
+ */
+export function computeGoalsMigration(goals: Goal[]): GoalsMigrationPatches {
+  const patches: { id: string; backing: 'manual' }[] = []
+  for (const g of goals) {
+    if (g.backing) continue // already migrated
+    patches.push({ id: g.id, backing: 'manual' })
+  }
+  return { goals: patches }
 }
