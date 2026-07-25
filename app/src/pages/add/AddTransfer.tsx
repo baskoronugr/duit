@@ -1,30 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowDown } from 'lucide-react'
 import { AddShell, FieldLabel, SaveButton } from '../../components/AddShell'
 import { parseShorthandAmount, formatAmount } from '../../data/currency'
 import { putTransaction, newId } from '../../data/db'
+import { useCollection } from '../../data/useCollection'
 import { useProfile } from '../../theme/ProfileContext'
-
-const accounts = ['BCA Utama', 'Emergency pocket', 'Trip Jepang pocket', 'Jenius', 'GoPay', 'Cash', 'BCA Visa']
+import type { Account } from '../../data/mockData'
 
 export function AddTransfer() {
   const navigate = useNavigate()
   const { active } = useProfile()
-  const [from, setFrom] = useState('BCA Utama')
-  const [to, setTo] = useState('Emergency pocket')
+  const { items: accounts } = useCollection<Account>('account')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [amount, setAmount] = useState('3m')
   const parsed = parseShorthandAmount(amount)
 
+  useEffect(() => {
+    if (accounts.length === 0) return
+    if (!from || !accounts.some((a) => a.id === from)) setFrom(accounts[0].id)
+    if (!to || !accounts.some((a) => a.id === to)) {
+      const fallback = accounts.find((a) => a.id !== accounts[0].id) ?? accounts[0]
+      setTo(fallback.id)
+    }
+  }, [accounts, from, to])
+
   async function save() {
     if (parsed === null || parsed <= 0 || from === to) return
+    const fromAccount = accounts.find((a) => a.id === from)
+    const toAccount = accounts.find((a) => a.id === to)
+    if (!fromAccount || !toAccount) return
     await putTransaction({
       id: newId('txn'),
-      merchant: `To ${to}`,
+      merchant: `To ${toAccount.name}`,
       category: 'Transfer',
       categoryColor: '#A78BFA',
-      account: from,
-      accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
+      account: fromAccount.name,
+      accountId: fromAccount.id,
+      toAccountId: toAccount.id,
       amount: parsed,
       currency: 'IDR',
       date: new Date().toISOString().slice(0, 10),
@@ -55,7 +69,7 @@ export function AddTransfer() {
       </div>
 
       <FieldLabel>From</FieldLabel>
-      <Selector value={from} onChange={setFrom} options={accounts.filter((a) => a !== to)} />
+      <Selector value={from} onChange={setFrom} options={accounts.filter((a) => a.id !== to)} />
 
       <div className="my-2 flex justify-center">
         <div
@@ -67,7 +81,7 @@ export function AddTransfer() {
       </div>
 
       <FieldLabel>To</FieldLabel>
-      <Selector value={to} onChange={setTo} options={accounts.filter((a) => a !== from)} />
+      <Selector value={to} onChange={setTo} options={accounts.filter((a) => a.id !== from)} />
 
       <div className="mt-4 rounded-[14px] p-3 text-[11.5px]" style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}>
         Transfers move money between your own accounts — they never count as spending.
@@ -78,7 +92,7 @@ export function AddTransfer() {
   )
 }
 
-function Selector({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: string[] }) {
+function Selector({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: Account[] }) {
   return (
     <select
       value={value}
@@ -87,8 +101,8 @@ function Selector({ value, onChange, options }: { value: string; onChange: (v: s
       style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
     >
       {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
+        <option key={o.id} value={o.id}>
+          {o.name}
         </option>
       ))}
     </select>

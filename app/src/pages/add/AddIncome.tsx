@@ -1,34 +1,41 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AddShell, FieldLabel, Pills, OwnerToggle, SaveButton } from '../../components/AddShell'
 import { parseShorthandAmount, formatAmount } from '../../data/currency'
 import { putIncome, putTransaction, newId } from '../../data/db'
+import { useCollection } from '../../data/useCollection'
 import { useProfile } from '../../theme/ProfileContext'
-import type { IncomeEntry } from '../../data/mockData'
+import type { Account, IncomeEntry } from '../../data/mockData'
 
 const sources = ['Salary', 'Bonus', 'Freelance', 'Gift', 'Other']
-const accounts = ['BCA Utama', 'Jenius', 'GoPay', 'Cash']
 
 export function AddIncome() {
   const navigate = useNavigate()
   const { active } = useProfile()
+  const { items: accounts } = useCollection<Account>('account')
   const [amount, setAmount] = useState('28.5m')
   const [source, setSource] = useState('Salary')
-  const [account, setAccount] = useState('BCA Utama')
+  const [accountId, setAccountId] = useState('')
   const [owner, setOwner] = useState<'Bas' | 'Tere'>(active)
   const [recurring, setRecurring] = useState(true)
+
+  useEffect(() => {
+    if (!accountId && accounts.length > 0) setAccountId(accounts[0].id)
+  }, [accounts, accountId])
 
   const parsed = parseShorthandAmount(amount)
 
   async function save() {
     if (parsed === null || parsed <= 0) return
+    const selectedAccount = accounts.find((a) => a.id === accountId)
+    const accountName = selectedAccount?.name ?? ''
     const id = newId('inc')
     const date = new Date().toISOString().slice(0, 10)
     await putIncome({
       id,
       source: source === 'Salary' ? 'Monthly salary' : source,
       kind: source as IncomeEntry['kind'],
-      account,
+      account: accountName,
       amount: parsed,
       currency: 'IDR',
       date,
@@ -40,8 +47,8 @@ export function AddIncome() {
       merchant: source,
       category: 'Income',
       categoryColor: '#34D399',
-      account,
-      accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
+      account: accountName,
+      accountId: selectedAccount?.id ?? '',
       amount: parsed,
       currency: 'IDR',
       date,
@@ -75,7 +82,25 @@ export function AddIncome() {
       <Pills options={sources} value={source} onChange={setSource} />
 
       <FieldLabel>Into account</FieldLabel>
-      <Pills options={accounts} value={account} onChange={setAccount} />
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {accounts.map((a) => {
+          const isActive = a.id === accountId
+          return (
+            <button
+              key={a.id}
+              onClick={() => setAccountId(a.id)}
+              className="rounded-full border px-3.5 py-2.5 text-xs font-semibold"
+              style={
+                isActive
+                  ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6', color: 'var(--text)' }
+                  : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)', fontWeight: 400 }
+              }
+            >
+              {a.name}
+            </button>
+          )
+        })}
+      </div>
 
       <FieldLabel>Owner</FieldLabel>
       <OwnerToggle value={owner} onChange={(v) => setOwner(v as 'Bas' | 'Tere')} />

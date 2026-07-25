@@ -5,9 +5,8 @@ import { Screen } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
 import { putTransaction, removeEntity } from '../data/db'
 import { useCollection } from '../data/useCollection'
-import type { Transaction } from '../data/mockData'
+import type { Account, Transaction } from '../data/mockData'
 
-const accounts = ['BCA Utama', 'Emergency pocket', 'Trip Jepang pocket', 'Jenius', 'GoPay', 'Cash', 'BCA Visa']
 const categories = ['Groceries', 'Dining', 'Transport', 'Utilities', 'Fun', 'Health', 'Home', 'Income', 'Transfer', 'Subscription']
 const types: Transaction['type'][] = ['expense', 'income', 'transfer']
 
@@ -15,38 +14,47 @@ export function EditTransaction() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { items, loading } = useCollection<Transaction>('transaction')
+  const { items: accounts } = useCollection<Account>('account')
   const original = useMemo(() => items.find((t) => t.id === id), [items, id])
 
   const [merchant, setMerchant] = useState('')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
-  const [account, setAccount] = useState('')
+  const [accountId, setAccountId] = useState('')
+  const [toAccountId, setToAccountId] = useState('')
   const [date, setDate] = useState('')
   const [type, setType] = useState<Transaction['type']>('expense')
   const initialized = useRef(false)
 
   useEffect(() => {
-    if (original && !initialized.current) {
+    if (original && !initialized.current && accounts.length > 0) {
       initialized.current = true
       setMerchant(original.merchant)
       setAmount(String(Math.abs(original.amount)))
       setCategory(original.category)
-      setAccount(original.account)
+      const matched = original.accountId
+        ? accounts.find((a) => a.id === original.accountId)
+        : accounts.find((a) => a.name === original.account)
+      setAccountId(matched?.id ?? accounts[0].id)
+      setToAccountId(original.toAccountId ?? '')
       setDate(original.date)
       setType(original.type)
     }
-  }, [original])
+  }, [original, accounts])
 
   const parsed = parseShorthandAmount(amount)
 
   async function save() {
     if (!original || parsed === null || parsed <= 0) return
     const signedAmount = type === 'expense' ? -parsed : parsed
+    const selectedAccount = accounts.find((a) => a.id === accountId)
     await putTransaction({
       ...original,
       merchant: merchant.trim() || original.merchant,
       category,
-      account,
+      account: selectedAccount?.name ?? original.account,
+      accountId: selectedAccount?.id ?? original.accountId,
+      ...(original.type === 'transfer' && original.toAccountId ? { toAccountId: toAccountId || original.toAccountId } : {}),
       amount: signedAmount,
       date,
       type,
@@ -114,7 +122,52 @@ export function EditTransaction() {
       <Pills options={category && !categories.includes(category) ? [...categories, category] : categories} value={category} onChange={setCategory} />
 
       <FieldLabel>Account</FieldLabel>
-      <Pills options={account && !accounts.includes(account) ? [...accounts, account] : accounts} value={account} onChange={setAccount} />
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {accounts.map((a) => {
+          const isActive = a.id === accountId
+          return (
+            <button
+              key={a.id}
+              onClick={() => setAccountId(a.id)}
+              className="rounded-full border px-3.5 py-2.5 text-xs font-semibold"
+              style={
+                isActive
+                  ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6', color: 'var(--text)' }
+                  : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)', fontWeight: 400 }
+              }
+            >
+              {a.name}
+            </button>
+          )
+        })}
+      </div>
+
+      {original.type === 'transfer' && original.toAccountId && (
+        <>
+          <FieldLabel>Destination account</FieldLabel>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {accounts
+              .filter((a) => a.id !== accountId)
+              .map((a) => {
+                const isActive = a.id === toAccountId
+                return (
+                  <button
+                    key={a.id}
+                    onClick={() => setToAccountId(a.id)}
+                    className="rounded-full border px-3.5 py-2.5 text-xs font-semibold"
+                    style={
+                      isActive
+                        ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6', color: 'var(--text)' }
+                        : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)', fontWeight: 400 }
+                    }
+                  >
+                    {a.name}
+                  </button>
+                )
+              })}
+          </div>
+        </>
+      )}
 
       <FieldLabel>Date</FieldLabel>
       <input

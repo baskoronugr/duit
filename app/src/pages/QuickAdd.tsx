@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   X,
@@ -16,8 +16,10 @@ import {
 } from 'lucide-react'
 import { Screen } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
-import { members, accounts } from '../data/mockData'
+import { members } from '../data/mockData'
+import type { Account } from '../data/mockData'
 import { putTransaction, newId } from '../data/db'
+import { useCollection } from '../data/useCollection'
 import { useProfile } from '../theme/ProfileContext'
 
 const categories = [
@@ -35,10 +37,15 @@ const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'k', '0', 'back']
 export function QuickAdd() {
   const navigate = useNavigate()
   const { active } = useProfile()
+  const { items: accounts } = useCollection<Account>('account')
   const [raw, setRaw] = useState('45k')
   const [category, setCategory] = useState('Groceries')
-  const [account, setAccount] = useState('BCA Utama')
+  const [accountId, setAccountId] = useState('')
   const [note, setNote] = useState('')
+
+  useEffect(() => {
+    if (!accountId && accounts.length > 0) setAccountId(accounts[0].id)
+  }, [accounts, accountId])
 
   const parsed = parseShorthandAmount(raw)
 
@@ -53,13 +60,14 @@ export function QuickAdd() {
   async function save() {
     if (parsed === null || parsed <= 0) return
     const cat = categories.find((c) => c.name === category)
+    const selectedAccount = accounts.find((a) => a.id === accountId)
     await putTransaction({
       id: newId('txn'),
       merchant: note.trim() || category,
       category,
       categoryColor: cat?.color ?? '#8E8E99',
-      account,
-      accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
+      account: selectedAccount?.name ?? '',
+      accountId: selectedAccount?.id ?? '',
       amount: -parsed,
       currency: 'IDR',
       date: new Date().toISOString().slice(0, 10),
@@ -174,11 +182,11 @@ export function QuickAdd() {
         {accounts
           .filter((a) => a.type !== 'pocket')
           .map((a) => {
-            const active = a.name === account
+            const active = a.id === accountId
             return (
               <button
                 key={a.id}
-                onClick={() => setAccount(a.name)}
+                onClick={() => setAccountId(a.id)}
                 className="flex items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-xs font-semibold"
                 style={
                   active

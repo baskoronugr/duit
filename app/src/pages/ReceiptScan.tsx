@@ -1,14 +1,15 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Trash2, Sparkles, ShoppingCart, AlertTriangle, Camera, Upload, Check } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
 import { putTransaction, newId } from '../data/db'
+import { useCollection } from '../data/useCollection'
 import { useProfile } from '../theme/ProfileContext'
+import type { Account } from '../data/mockData'
 
 type Stage = 'capture' | 'review'
 
-const accountsList = ['BCA Utama', 'GoPay', 'Cash', 'BCA Visa', 'Jenius']
 const categoriesList = ['Groceries', 'Dining', 'Transport', 'Utilities', 'Fun', 'Health', 'Home']
 
 const CAT_COLOR: Record<string, string> = {
@@ -24,6 +25,7 @@ const CAT_COLOR: Record<string, string> = {
 export function ReceiptScan() {
   const navigate = useNavigate()
   const { active } = useProfile()
+  const { items: accounts } = useCollection<Account>('account')
   const fileRef = useRef<HTMLInputElement>(null)
   const [stage, setStage] = useState<Stage>('capture')
   const [image, setImage] = useState<string | null>(null)
@@ -33,7 +35,11 @@ export function ReceiptScan() {
   const [amount, setAmount] = useState('187500')
   const [date, setDate] = useState('19 Jul 2026 · 10:24')
   const [category, setCategory] = useState('Groceries')
-  const [account, setAccount] = useState('BCA Utama')
+  const [accountId, setAccountId] = useState('')
+
+  useEffect(() => {
+    if (!accountId && accounts.length > 0) setAccountId(accounts[0].id)
+  }, [accounts, accountId])
 
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
@@ -149,7 +155,7 @@ export function ReceiptScan() {
         />
         <TextField label="Date" value={date} onChange={setDate} confidence="high" />
         <SelectField label="Category" value={category} onChange={setCategory} options={categoriesList} confidence="low" pill />
-        <SelectField label="Account" value={account} onChange={setAccount} options={accountsList} confidence="high" />
+        <AccountSelectField label="Account" value={accountId} onChange={setAccountId} accounts={accounts} confidence="high" />
       </Surface>
 
       <div
@@ -173,13 +179,14 @@ export function ReceiptScan() {
       <button
         onClick={async () => {
           const parsed = parseShorthandAmount(amount.replace(/[^\d.,km]/gi, '')) ?? 0
+          const selectedAccount = accounts.find((a) => a.id === accountId)
           await putTransaction({
             id: newId('txn'),
             merchant,
             category,
             categoryColor: CAT_COLOR[category] ?? '#8E8E99',
-            account,
-            accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
+            account: selectedAccount?.name ?? '',
+            accountId: selectedAccount?.id ?? '',
             amount: -Math.abs(parsed),
             currency: 'IDR',
             date: new Date().toISOString().slice(0, 10),
@@ -279,6 +286,43 @@ function AmountField({
             {display}
           </button>
         )}
+        <Dot confidence={confidence} />
+      </span>
+    </div>
+  )
+}
+
+function AccountSelectField({
+  label,
+  value,
+  onChange,
+  accounts,
+  confidence,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  accounts: Account[]
+  confidence: 'high' | 'low'
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-3">
+      <span className="text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+        {label}
+      </span>
+      <span className="flex items-center gap-2">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="appearance-none rounded-full px-3 py-1.5 text-[12.5px] font-bold outline-none"
+          style={{ background: 'var(--surface-2)', color: 'var(--text)' }}
+        >
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
         <Dot confidence={confidence} />
       </span>
     </div>
