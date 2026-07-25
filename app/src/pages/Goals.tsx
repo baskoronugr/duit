@@ -5,14 +5,35 @@ import { Screen, Surface } from '../components/Screen'
 import { DonutRing } from '../components/DonutRing'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
-import { savingsSuggestion, type Goal } from '../data/mockData'
+import { goalSaved, incomeThisMonthIdr, liveInputs, portfolioTotals, savingsPlan } from '../data/aggregates'
+import { usePrices } from '../data/PricesContext'
+import type { Account, Goal, Holding, Transaction } from '../data/mockData'
 
 const SPLIT_COLORS = ['#B44CF6', '#F6CE45', '#2DD4BF', '#F472B6', '#60A5FA']
+const DEFAULT_RATE = 20
+
+const BACKING_LABEL: Record<Goal['backing'], string> = {
+  pocket: 'Pocket',
+  portfolio: 'Portfolio',
+  manual: 'Manual',
+}
 
 export function Goals() {
   const { items: goals } = useCollection<Goal>('goal')
+  const { items: accounts } = useCollection<Account>('account')
+  const { items: txns } = useCollection<Transaction>('transaction')
+  const { items: holdings } = useCollection<Holding>('holding')
+  usePrices() // subscribe so the page re-renders when live prices refresh
+  const { fx, cryptoUsd } = liveInputs()
+  const now = new Date()
+  const y = now.getFullYear()
+  const m0 = now.getMonth()
+  const portfolioValueIdr = portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr
+  const savedFor = (g: Goal) => goalSaved(g, goals, accounts, txns, portfolioValueIdr, fx)
+  const incomeIdr = incomeThisMonthIdr(txns, fx, y, m0)
+
   const totalWeight = goals.reduce((s, g) => s + g.weight, 0)
-  const savingPerMonth = savingsSuggestion.currentlySaving
+  const savingPerMonth = savingsPlan(goals, incomeIdr, DEFAULT_RATE).reduce((sum, t) => sum + t.monthlyTarget, 0)
 
   return (
     <Screen>
@@ -27,7 +48,7 @@ export function Goals() {
         </Link>
       </div>
 
-      <SavingsSuggestion />
+      <SavingsSuggestion incomeIdr={incomeIdr} currentlySaving={savingPerMonth} />
 
       {goals.length > 0 && (
         <Surface className="mt-4">
@@ -57,7 +78,8 @@ export function Goals() {
       )}
 
       {goals.map((g) => {
-        const percent = Math.round((g.saved / g.target) * 100)
+        const saved = savedFor(g)
+        const percent = Math.round((saved / g.target) * 100)
         return (
           <Surface className="mt-3.5" key={g.id}>
             <div className="flex items-center gap-3.5">
@@ -71,9 +93,15 @@ export function Goals() {
                   >
                     {g.weight}%
                   </div>
+                  <div
+                    className="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+                    style={{ background: 'rgba(255,255,255,.07)', color: 'var(--text-3)' }}
+                  >
+                    {BACKING_LABEL[g.backing]}
+                  </div>
                 </div>
                 <div className="mt-1.5 text-xs tnum" style={{ color: 'var(--text-2)' }}>
-                  {formatAmount(g.saved, g.currency)}{' '}
+                  {formatAmount(saved, g.currency)}{' '}
                   <span style={{ color: 'var(--text-3)' }}>of {formatAmount(g.target, g.currency)}</span>
                 </div>
                 <div
@@ -117,10 +145,10 @@ export function Goals() {
   )
 }
 
-function SavingsSuggestion() {
-  const [rate, setRate] = useState(savingsSuggestion.recommendedRate)
-  const suggested = Math.round((savingsSuggestion.incomeBase * rate) / 100)
-  const gap = suggested - savingsSuggestion.currentlySaving
+function SavingsSuggestion({ incomeIdr, currentlySaving }: { incomeIdr: number; currentlySaving: number }) {
+  const [rate, setRate] = useState(DEFAULT_RATE)
+  const suggested = Math.round((incomeIdr * rate) / 100)
+  const gap = suggested - currentlySaving
 
   return (
     <div className="mt-4 rounded-[24px] p-[18px]" style={{ background: 'linear-gradient(140deg,#2DD4BF,#0EA5A0)' }}>
@@ -130,7 +158,7 @@ function SavingsSuggestion() {
         </div>
         <div className="flex-1">
           <div className="text-[13.5px] font-extrabold text-white">Suggested savings</div>
-          <div className="text-[11px] text-white/80">based on {formatAmount(savingsSuggestion.incomeBase, 'IDR')} income</div>
+          <div className="text-[11px] text-white/80">based on {formatAmount(incomeIdr, 'IDR')} income</div>
         </div>
         <div className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold text-white tnum">{rate}%</div>
       </div>
@@ -157,11 +185,11 @@ function SavingsSuggestion() {
       <div className="mt-3 rounded-[14px] bg-black/15 p-3 text-[11.5px] text-white/90">
         {gap > 0 ? (
           <>
-            You're saving {formatAmount(savingsSuggestion.currentlySaving, 'IDR')} now — <b>{formatAmount(gap, 'IDR')} short</b> of
+            You're saving {formatAmount(currentlySaving, 'IDR')} now — <b>{formatAmount(gap, 'IDR')} short</b> of
             this target.
           </>
         ) : (
-          <>You're already saving {formatAmount(savingsSuggestion.currentlySaving, 'IDR')} — ahead of this target. Nice.</>
+          <>You're already saving {formatAmount(currentlySaving, 'IDR')} — ahead of this target. Nice.</>
         )}
       </div>
     </div>
