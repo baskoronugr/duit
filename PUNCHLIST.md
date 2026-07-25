@@ -76,6 +76,19 @@ filter the hero data or recent-transactions list. Wire it or remove it.
   No paid Claude. Provider-agnostic layer still fine, but only the free provider is wired.
 - **Privacy: RESOLVED** — no full statements; only receipt/single-transaction images go to Gemini.
 
+### POST-SPEC-3 FEEDBACK (23 Jul) — Spec 4 candidates
+- [ ] **Owner filter doesn't change amounts** (Dashboard All/Bas/Tere is decorative). Make the hero
+  numbers + spending recompute per owner: filter accounts/holdings by `owner`, transactions by
+  `matchesOwner` (shared counts for both). BUG the user hit.
+- [ ] **Unify budget ↔ expense categories** — one shared category list used by both the budget
+  screen and the expense category picker (fixes the Subscription/Subscriptions-style drift). Single
+  source of truth for categories; migrate existing name mismatches.
+- [ ] **Card analysis** — the hero carousel card's top-right icon should open an analysis of that
+  specific card (net worth / cash / portfolio / debt breakdown + trend). Needs design.
+- [ ] **Better analysis dashboard** — richer analytics view. Needs design/scope.
+- [ ] **Desktop / PC web view** — a proper wide layout that shows more (the app is mobile-first;
+  desktop has room for denser dashboards, side-by-side panels). Needs design on WHAT extra content.
+
 ### "What else worth discussing" (surfaced)
 - Recurring auto-entries (salary, rent) beyond subscriptions.
 - Custom/managed categories (the "More" bug hints categories are hardcoded).
