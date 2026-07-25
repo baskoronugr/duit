@@ -11,12 +11,63 @@ Bas will test the current build and give feedback before I build the next items.
   (`CATEGORY_ICON` uses `Subscription`) — recommend renaming the budget category to the
   singular `"Subscription"`, or normalising category matching in `spentByCategory`.
 
-## B. Deferred design decisions (need a data-model choice, not a guess)
-- [ ] **Account balances are NOT ledger-derived** — still stored/editable `account.balance`.
-  Deriving them needs: opening balance per account, transactions linked to accounts by **id**
-  (currently by name), and **double-entry transfers** (currently single-leg — destination only
-  in the merchant string). Net worth / cash / debt use the stored balance for now.
-- [ ] **Goal `saved` is NOT derived** — no contribution model / goal→pocket link exists.
+## B. Data-model foundation
+- [x] **Double-entry ledger — DONE (Spec 1, branch `feat/ledger-foundation`).** openingBalance
+  per account, transactions carry accountId (+ transfers toAccountId), balances derived
+  (`accountBalance = opening + Σ deltas`). Migration back-calcs opening so nothing jumps
+  (verified live: cash 170,107,143 unchanged). Add/edit flows pick real accounts. Dashboard,
+  Summary, Accounts hero+credit-card, Settings show derived. 52 tests. Reviewed + fixed
+  (incl. an EditTransaction one-legged-transfer bug). Spec: `docs/superpowers/specs/2026-07-23-ledger-foundation-design.md`.
+- [ ] **Goal `saved` derived from a backing source** — Spec 2 (goals/savings model below).
+- [ ] **Accounts page money-map rebuild** — the "Total money" header + Jago/Jenius/GoPay/Cash
+  rows are still hardcoded M1 mock (fictional accounts not in the real 6-account seed), so they
+  disagree with the derived Dashboard cash. Needs a small decision on which accounts should
+  actually exist, then wire the money-map to real accounts + `accountBalance`. (Pre-existing; not
+  a regression from Spec 1.)
+
+## POST-TESTING FEEDBACK (23 Jul 2026) — to brainstorm into specs
+
+### Decisions captured
+- Double-entry ledger on the final build (above).
+
+### New features requested
+- [ ] **Blur toggle per hero card** — clicking a blurred balance card on the Dashboard should
+  reveal it (in addition to the global eye toggle).
+- [ ] **Add-subscription from the Expense screen**, with a **billing cadence** (monthly / annual).
+  Subscription model currently only has `renewsInDays` — needs a cadence field.
+- [ ] **Bug: "More" in the category picker (add-expense) does nothing** — wire it (custom
+  category? full category list?).
+- [ ] **AI receipt/screenshot ingestion (Gemini free, 0 cost).** Send a **receipt photo** or an
+  **in-app transaction screenshot** (single/last-visible transactions) — **NOT** full bank
+  statements / rekening koran PDFs (decided 23 Jul: too sensitive for the free tier). AI extracts
+  fields, **asks for confirmation**, shows **options to pick when unsure**, user can **direct the
+  AI** in the message. Dedupe against existing transactions. Privacy: only per-transaction images
+  leave the LAN, with point-of-use disclosure.
+- [ ] **Goals ↔ savings model** (23 Jul): a goal can have **multiple backing sources**, tracked as
+  **two separate accountings**: (1) a **cash side** — an explicitly-designated pocket the user
+  created for the goal; and (2) a **portfolio side** — otherwise it counts against the overall
+  long-term portfolio target. `saved` = cash pocket value + portfolio-side value. Weight % = how
+  fast to contribute (pacing), separate from where the money sits (backing). DECIDED 23 Jul:
+  portfolio side = **weighted share** (goal weight ÷ total weight × total portfolio value), no
+  per-holding earmarking. So `saved` = designated pocket balance + weighted portfolio share.
+- [ ] **Edit/adjust goals** — no goal edit/delete UI exists (only transactions have it). Generalize
+  edit/delete to goals (and likely budgets, subscriptions, accounts, holdings).
+- [ ] **Joint expense type** — expenses shared by both Bas + Tere (note: the "Joint" *owner* was
+  removed earlier; this is a shared-*expense* concept — needs split semantics: 50/50? who paid?
+  how it shows in each owner filter).
+
+### Direct questions answered (see chat)
+- Rebalance/reprioritization + all AI: **Gemini free tier ONLY** (decided 23 Jul — must stay Rp 0).
+  No paid Claude. Provider-agnostic layer still fine, but only the free provider is wired.
+- **Privacy: RESOLVED** — no full statements; only receipt/single-transaction images go to Gemini.
+
+### "What else worth discussing" (surfaced)
+- Recurring auto-entries (salary, rent) beyond subscriptions.
+- Custom/managed categories (the "More" bug hints categories are hardcoded).
+- Split one transaction across multiple categories.
+- AI import reconciliation/dedupe against existing entries.
+- Reminders/notifications (bills, renewals, goal pace).
+- Generalized edit/delete across all entity types.
 
 ## C. Buildable next (no credentials needed)
 - [ ] **Manual price/FX override UI** — gold, stocks, reksadana have no free feed; let the user
