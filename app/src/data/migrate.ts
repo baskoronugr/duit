@@ -1,4 +1,4 @@
-import type { Account, Transaction, Goal } from './mockData'
+import type { Account, Transaction, Goal, Subscription } from './mockData'
 import { txnDelta } from './aggregates'
 
 /**
@@ -89,4 +89,22 @@ export function computeGoalsMigration(goals: Goal[]): GoalsMigrationPatches {
     patches.push({ id: g.id, backing: 'manual' })
   }
   return { goals: patches }
+}
+
+export interface SubscriptionsMigrationPatches {
+  subs: { id: string; cadence: 'monthly' }[]
+}
+
+/**
+ * Pure planner: subscriptions seeded/entered before `Subscription.cadence` existed default to
+ * `'monthly'` (they were all monthly before E4). Idempotent — a subscription that already has a
+ * `cadence` produces no patch.
+ */
+export function computeSubscriptionsMigration(subs: Subscription[]): SubscriptionsMigrationPatches {
+  const patches: { id: string; cadence: 'monthly' }[] = []
+  for (const s of subs) {
+    if (s.cadence) continue // already migrated
+    patches.push({ id: s.id, cadence: 'monthly' })
+  }
+  return { subs: patches }
 }

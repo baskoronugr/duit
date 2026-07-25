@@ -28,6 +28,10 @@ export function AddSubscription() {
       ? Math.max(0, Math.round((new Date(nextDate).getTime() - Date.now()) / 86_400_000))
       : 30
     const palette = ['#F87171', '#60A5FA', '#34D399', '#FB923C', '#A78BFA']
+    // This screen's billing-cycle picker predates cadence and offers a Quarterly option that
+    // Subscription.cadence doesn't model; only "Yearly" maps to 'annual' — everything else
+    // (including Quarterly) is treated as 'monthly' for monthly-equivalent math purposes.
+    const cadence = cycle === 'Yearly' ? 'annual' : 'monthly'
     await putSubscription({
       id: newId('sub'),
       name: name.trim(),
@@ -37,6 +41,7 @@ export function AddSubscription() {
       currency,
       renewsInDays,
       owner: owner as 'Bas' | 'Tere',
+      cadence,
     })
     navigate('/subscriptions')
   }

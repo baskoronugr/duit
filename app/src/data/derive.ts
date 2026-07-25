@@ -1,11 +1,24 @@
 import { ShoppingCart, Coffee, Car, Zap, Home, Heart, Repeat, TrendingUp, Wallet, MoreHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Transaction } from './mockData'
+import type { Transaction, Subscription } from './mockData'
 import { getFxToIdr, type FxToIdr } from './prices'
 import type { CurrencyCode } from './currency'
 
 export function toIdr(amount: number, currency: string, fx: FxToIdr = getFxToIdr()): number {
   return amount * (fx[currency as CurrencyCode] ?? 1)
+}
+
+/**
+ * A subscription's monthly-equivalent cost in IDR: the full amount for `monthly` cadence,
+ * or the amount divided by 12 for `annual` cadence. Use this anywhere a "monthly total" is
+ * computed over subscriptions instead of summing raw amounts (see E4 spec).
+ */
+export function subscriptionMonthlyIdr(
+  sub: Pick<Subscription, 'amount' | 'currency' | 'cadence'>,
+  fx: FxToIdr = getFxToIdr()
+): number {
+  const idr = toIdr(sub.amount, sub.currency, fx)
+  return sub.cadence === 'annual' ? idr / 12 : idr
 }
 
 export function inMonth(dateISO: string, year: number, month0: number): boolean {

@@ -134,12 +134,14 @@ export interface Subscription {
   currency: CurrencyCode
   renewsInDays: number
   owner: 'Bas' | 'Tere'
+  /** Billing cadence: monthly-equivalent math divides annual amounts by 12 (see derive.subscriptionMonthlyIdr). */
+  cadence: 'monthly' | 'annual'
 }
 
 export const subscriptions: Subscription[] = [
-  { id: 'netflix', name: 'Netflix', initial: 'N', color: '#F87171', amount: 186_000, currency: 'IDR', renewsInDays: 3, owner: 'Bas' },
-  { id: 'icloud', name: 'iCloud+', initial: 'i', color: '#60A5FA', amount: 2.99, currency: 'USD', renewsInDays: 9, owner: 'Bas' },
-  { id: 'spotify', name: 'Spotify', initial: 'S', color: '#34D399', amount: 54_990, currency: 'IDR', renewsInDays: 14, owner: 'Tere' },
+  { id: 'netflix', name: 'Netflix', initial: 'N', color: '#F87171', amount: 186_000, currency: 'IDR', renewsInDays: 3, owner: 'Bas', cadence: 'monthly' },
+  { id: 'icloud', name: 'iCloud+', initial: 'i', color: '#60A5FA', amount: 2.99, currency: 'USD', renewsInDays: 9, owner: 'Bas', cadence: 'monthly' },
+  { id: 'spotify', name: 'Spotify', initial: 'S', color: '#34D399', amount: 54_990, currency: 'IDR', renewsInDays: 14, owner: 'Tere', cadence: 'monthly' },
 ]
 
 export const netWorth = {

@@ -3,13 +3,13 @@ import { Plus } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
-import { toIdr } from '../data/derive'
+import { subscriptionMonthlyIdr } from '../data/derive'
 import type { Subscription } from '../data/mockData'
 
 export function Subscriptions() {
   const { items } = useCollection<Subscription>('subscription')
   const sorted = [...items].sort((a, b) => a.renewsInDays - b.renewsInDays)
-  const monthlyIdr = items.reduce((s, x) => s + toIdr(x.amount, x.currency), 0)
+  const monthlyIdr = items.reduce((s, x) => s + subscriptionMonthlyIdr(x), 0)
 
   return (
     <Screen>
@@ -59,7 +59,15 @@ export function Subscriptions() {
               {s.initial}
             </div>
             <div className="flex-1">
-              <div className="text-[13px] font-semibold">{s.name}</div>
+              <div className="flex items-center gap-1.5">
+                <div className="text-[13px] font-semibold">{s.name}</div>
+                <span
+                  className="rounded px-1.5 py-0.5 text-[9px] font-bold capitalize"
+                  style={{ background: 'var(--track)', color: 'var(--text-3)' }}
+                >
+                  {s.cadence}
+                </span>
+              </div>
               <div className="text-[11px]" style={{ color: s.renewsInDays <= 3 ? '#F59E0B' : 'var(--text-3)' }}>
                 renews in {s.renewsInDays} days · {s.owner}
               </div>

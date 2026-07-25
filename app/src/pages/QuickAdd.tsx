@@ -21,7 +21,7 @@ import { Screen } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
 import { members, budgetCategories } from '../data/mockData'
 import type { Account } from '../data/mockData'
-import { putTransaction, newId } from '../data/db'
+import { putTransaction, putSubscription, newId } from '../data/db'
 import { useCollection } from '../data/useCollection'
 import { useProfile } from '../theme/ProfileContext'
 
@@ -66,6 +66,8 @@ export function QuickAdd() {
   const [note, setNote] = useState('')
   const [shared, setShared] = useState(false)
   const [showAllCategories, setShowAllCategories] = useState(false)
+  const [recurring, setRecurring] = useState(false)
+  const [cadence, setCadence] = useState<'monthly' | 'annual'>('monthly')
 
   useEffect(() => {
     if (!accountId && accounts.length > 0) setAccountId(accounts[0].id)
@@ -84,10 +86,29 @@ export function QuickAdd() {
   async function save() {
     if (parsed === null || parsed <= 0) return
     const cat = allCategories.find((c) => c.name === category)
+    const merchantName = note.trim() || category
+
+    if (recurring) {
+      // Recurring expense: create a Subscription instead of a one-off expense — don't double-record.
+      await putSubscription({
+        id: newId('sub'),
+        name: merchantName,
+        initial: merchantName.charAt(0).toUpperCase(),
+        color: cat?.color ?? '#8E8E99',
+        amount: parsed,
+        currency: 'IDR',
+        renewsInDays: cadence === 'monthly' ? 30 : 365,
+        owner: active,
+        cadence,
+      })
+      navigate('/subscriptions')
+      return
+    }
+
     const selectedAccount = accounts.find((a) => a.id === accountId)
     await putTransaction({
       id: newId('txn'),
-      merchant: note.trim() || category,
+      merchant: merchantName,
       category,
       categoryColor: cat?.color ?? '#8E8E99',
       account: selectedAccount?.name ?? '',
@@ -206,62 +227,119 @@ export function QuickAdd() {
         )}
       </div>
 
-      <div className="mt-5 text-[12px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
-        From account
-      </div>
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        {accounts
-          .filter((a) => a.type !== 'pocket')
-          .map((a) => {
-            const active = a.id === accountId
-            return (
-              <button
-                key={a.id}
-                onClick={() => setAccountId(a.id)}
-                className="flex items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-xs font-semibold"
-                style={
-                  active
-                    ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6' }
-                    : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)', fontWeight: 400 }
-                }
-              >
-                {a.name}
-              </button>
-            )
-          })}
-      </div>
+      {!recurring && (
+        <>
+          <div className="mt-5 text-[12px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
+            From account
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {accounts
+              .filter((a) => a.type !== 'pocket')
+              .map((a) => {
+                const active = a.id === accountId
+                return (
+                  <button
+                    key={a.id}
+                    onClick={() => setAccountId(a.id)}
+                    className="flex items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-xs font-semibold"
+                    style={
+                      active
+                        ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6' }
+                        : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)', fontWeight: 400 }
+                    }
+                  >
+                    {a.name}
+                  </button>
+                )
+              })}
+          </div>
+
+          <button
+            onClick={() => setShared((s) => !s)}
+            className="mt-4 flex w-full items-center gap-3 rounded-[16px] border px-4 py-3.5 text-left"
+            style={
+              shared
+                ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6' }
+                : { background: 'var(--surface)', borderColor: 'var(--border)' }
+            }
+          >
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+              style={{ background: shared ? 'rgba(180,76,246,.24)' : 'var(--border)', color: shared ? '#B44CF6' : 'var(--text-3)' }}
+            >
+              <Users size={16} strokeWidth={1.8} />
+            </div>
+            <div className="flex-1">
+              <div className="text-[13px] font-semibold">Shared / joint</div>
+              <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+                Benefits both of you — shows up for {members.wife.name} too
+              </div>
+            </div>
+            <div
+              className="flex h-6 w-11 shrink-0 items-center rounded-full px-[3px] transition-colors"
+              style={{ background: shared ? '#B44CF6' : 'var(--border-strong)' }}
+            >
+              <div
+                className="h-[18px] w-[18px] rounded-full bg-white transition-transform"
+                style={{ transform: shared ? 'translateX(20px)' : 'translateX(0)' }}
+              />
+            </div>
+          </button>
+        </>
+      )}
 
       <button
-        onClick={() => setShared((s) => !s)}
+        onClick={() => setRecurring((r) => !r)}
         className="mt-4 flex w-full items-center gap-3 rounded-[16px] border px-4 py-3.5 text-left"
         style={
-          shared
-            ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6' }
+          recurring
+            ? { background: 'rgba(251,146,60,.16)', borderColor: '#FB923C' }
             : { background: 'var(--surface)', borderColor: 'var(--border)' }
         }
       >
         <div
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-          style={{ background: shared ? 'rgba(180,76,246,.24)' : 'var(--border)', color: shared ? '#B44CF6' : 'var(--text-3)' }}
+          style={{ background: recurring ? 'rgba(251,146,60,.24)' : 'var(--border)', color: recurring ? '#FB923C' : 'var(--text-3)' }}
         >
-          <Users size={16} strokeWidth={1.8} />
+          <Repeat size={16} strokeWidth={1.8} />
         </div>
         <div className="flex-1">
-          <div className="text-[13px] font-semibold">Shared / joint</div>
+          <div className="text-[13px] font-semibold">Recurring?</div>
           <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-            Benefits both of you — shows up for {members.wife.name} too
+            Track as a subscription instead of a one-off expense
           </div>
         </div>
         <div
           className="flex h-6 w-11 shrink-0 items-center rounded-full px-[3px] transition-colors"
-          style={{ background: shared ? '#B44CF6' : 'var(--border-strong)' }}
+          style={{ background: recurring ? '#FB923C' : 'var(--border-strong)' }}
         >
           <div
             className="h-[18px] w-[18px] rounded-full bg-white transition-transform"
-            style={{ transform: shared ? 'translateX(20px)' : 'translateX(0)' }}
+            style={{ transform: recurring ? 'translateX(20px)' : 'translateX(0)' }}
           />
         </div>
       </button>
+      {recurring && (
+        <div className="mt-2.5 flex gap-2">
+          {(['monthly', 'annual'] as const).map((c) => {
+            const active = c === cadence
+            return (
+              <button
+                key={c}
+                onClick={() => setCadence(c)}
+                className="flex-1 rounded-[14px] border px-3.5 py-2.5 text-center text-xs font-semibold capitalize"
+                style={
+                  active
+                    ? { background: 'rgba(251,146,60,.16)', borderColor: '#FB923C', color: '#FB923C' }
+                    : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)', fontWeight: 400 }
+                }
+              >
+                {c}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       <textarea
         value={note}
@@ -286,7 +364,7 @@ export function QuickAdd() {
           className="flex h-14 flex-1 items-center justify-center rounded-full text-[15px] font-bold text-white shadow-[0_10px_26px_rgba(124,58,237,0.4)]"
           style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
         >
-          Save expense
+          {recurring ? 'Save subscription' : 'Save expense'}
         </button>
       </div>
       <div className="mt-3 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>

@@ -5,9 +5,10 @@ import {
   backCalcOpeningBalance,
   computeLedgerMigration,
   computeGoalsMigration,
+  computeSubscriptionsMigration,
 } from './migrate'
 import { accountBalance } from './aggregates'
-import type { Account, Transaction, Goal } from './mockData'
+import type { Account, Transaction, Goal, Subscription } from './mockData'
 
 function account(overrides: Partial<Account>): Account {
   return {
@@ -258,5 +259,41 @@ describe('computeGoalsMigration', () => {
     const migratedGoal = goal({ id: 'g2', backing: 'portfolio' })
     const patches = computeGoalsMigration([legacyGoal, migratedGoal])
     expect(patches.goals).toEqual([{ id: 'g1', backing: 'manual' }])
+  })
+})
+
+function subscription(overrides: Partial<Subscription>): Subscription {
+  return {
+    id: 'sub',
+    name: 'Netflix',
+    initial: 'N',
+    color: '#000000',
+    amount: 186_000,
+    currency: 'IDR',
+    renewsInDays: 3,
+    owner: 'Bas',
+    cadence: 'monthly',
+    ...overrides,
+  }
+}
+
+describe('computeSubscriptionsMigration', () => {
+  it('backfills cadence:"monthly" on a subscription missing the field', () => {
+    const legacySub = { ...subscription({ id: 's1' }), cadence: undefined } as unknown as Subscription
+    const patches = computeSubscriptionsMigration([legacySub])
+    expect(patches.subs).toEqual([{ id: 's1', cadence: 'monthly' }])
+  })
+
+  it('is idempotent: a subscription that already has a cadence produces no patch', () => {
+    const migrated = subscription({ id: 's1', cadence: 'annual' })
+    const patches = computeSubscriptionsMigration([migrated])
+    expect(patches.subs).toEqual([])
+  })
+
+  it('handles a mix of migrated and unmigrated subscriptions', () => {
+    const legacySub = { ...subscription({ id: 's1' }), cadence: undefined } as unknown as Subscription
+    const migratedSub = subscription({ id: 's2', cadence: 'annual' })
+    const patches = computeSubscriptionsMigration([legacySub, migratedSub])
+    expect(patches.subs).toEqual([{ id: 's1', cadence: 'monthly' }])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toIdr, monthTotals, matchesOwner } from './derive'
+import { toIdr, monthTotals, matchesOwner, subscriptionMonthlyIdr } from './derive'
 import type { Transaction } from './mockData'
 
 describe('toIdr', () => {
@@ -141,5 +141,25 @@ describe('matchesOwner', () => {
   it('both people see a shared transaction', () => {
     expect(matchesOwner(basSharedTxn, 'Bas')).toBe(true)
     expect(matchesOwner(basSharedTxn, 'Tere')).toBe(true)
+  })
+})
+
+describe('subscriptionMonthlyIdr', () => {
+  it('returns the full IDR amount for a monthly subscription', () => {
+    expect(subscriptionMonthlyIdr({ amount: 186_000, currency: 'IDR', cadence: 'monthly' })).toBe(186_000)
+  })
+
+  it('divides the IDR-converted amount by 12 for an annual subscription', () => {
+    expect(subscriptionMonthlyIdr({ amount: 1_200_000, currency: 'IDR', cadence: 'annual' })).toBe(100_000)
+  })
+
+  it('converts currency before applying the cadence divisor', () => {
+    // 12 USD * 16,250 = 195,000; annual -> /12 = 16,250
+    expect(subscriptionMonthlyIdr({ amount: 12, currency: 'USD', cadence: 'annual' })).toBe(16_250)
+  })
+
+  it('uses an injected FX map instead of the cached/default one when provided', () => {
+    const customFx = { IDR: 1, USD: 20_000, JPY: 1, SGD: 1, CNY: 1 }
+    expect(subscriptionMonthlyIdr({ amount: 1, currency: 'USD', cadence: 'monthly' }, customFx as never)).toBe(20_000)
   })
 })

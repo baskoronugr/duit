@@ -25,7 +25,7 @@ import {
   accountBalance,
   goalSaved,
 } from '../data/aggregates'
-import { toIdr } from '../data/derive'
+import { toIdr, subscriptionMonthlyIdr } from '../data/derive'
 import { usePrices } from '../data/PricesContext'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
@@ -91,7 +91,7 @@ export function Summary() {
   const goalsTarget = goals.reduce((s, g) => s + g.target, 0)
   const maxTrend = Math.max(...nwTrend)
   const minTrend = Math.min(...nwTrend)
-  const subsMonthly = subscriptions.reduce((s, x) => s + toIdr(x.amount, x.currency, fx), 0)
+  const subsMonthly = subscriptions.reduce((s, x) => s + subscriptionMonthlyIdr(x, fx), 0)
   const assetLiabDenom = assets + liabilities
   const assetPct = assetLiabDenom > 0 ? (assets / assetLiabDenom) * 100 : 0
   const liabilityPct = assetLiabDenom > 0 ? (liabilities / assetLiabDenom) * 100 : 0

@@ -15,7 +15,7 @@ import {
   type Subscription,
   type IncomeEntry,
 } from './mockData'
-import { computeLedgerMigration, computeGoalsMigration } from './migrate'
+import { computeLedgerMigration, computeGoalsMigration, computeSubscriptionsMigration } from './migrate'
 
 /**
  * Local-first data layer.
@@ -161,6 +161,29 @@ async function doMigrateGoals(): Promise<void> {
   }
 }
 
+/**
+ * Backfills `Subscription.cadence` (defaulting to `'monthly'`) on subscriptions seeded/entered
+ * before that field existed. Safe to call on every load: `computeSubscriptionsMigration` only
+ * returns patches for subscriptions still missing `cadence`, so an already-migrated store
+ * produces zero writes.
+ */
+async function doMigrateSubscriptions(): Promise<void> {
+  const subs = await listSubscriptions()
+  const patches = computeSubscriptionsMigration(subs)
+
+  const subById = new Map(subs.map((s) => [s.id, s]))
+  for (const p of patches.subs) {
+    const s = subById.get(p.id)
+    if (!s) continue
+    try {
+      await putEntity('subscription', { ...s, cadence: p.cadence })
+    } catch (err) {
+      if (!isConflict(err)) throw err
+      console.warn(`migrateSubscriptions: conflict writing subscription ${p.id}, already migrated by another pass`)
+    }
+  }
+}
+
 // Module-level in-flight promises so concurrent callers (e.g. React StrictMode's double-invoked
 // startup effect) share a single migration pass instead of racing two read-then-write cycles
 // against the same docs (which produces PouchDB 409 conflicts on the second writer).
@@ -172,6 +195,11 @@ export function migrateLedger(): Promise<void> {
 let goalsMigration: Promise<void> | null = null
 export function migrateGoals(): Promise<void> {
   return (goalsMigration ??= doMigrateGoals())
+}
+
+let subscriptionsMigration: Promise<void> | null = null
+export function migrateSubscriptions(): Promise<void> {
+  return (subscriptionsMigration ??= doMigrateSubscriptions())
 }
 
 // ---- typed helpers --------------------------------------------------------
