@@ -1,0 +1,74 @@
+import type { Account, Transaction } from './mockData'
+import { txnDelta } from './aggregates'
+
+/**
+ * One-time migration helpers that backfill data seeded/entered before `Account.openingBalance`
+ * and `Transaction.accountId`/`toAccountId` existed. Pure and idempotent: safe to compute on
+ * every load — an already-migrated doc simply produces no patch.
+ */
+
+/** Case-sensitive exact match of an account by display name. */
+export function resolveAccountId(name: string, accounts: Account[]): string | undefined {
+  return accounts.find((a) => a.name === name)?.id
+}
+
+/** Transfer merchants are formatted "To {accountName}" — resolve the destination account id. */
+export function parseTransferDestId(merchant: string, accounts: Account[]): string | undefined {
+  if (!merchant.startsWith('To ')) return undefined
+  return resolveAccountId(merchant.slice('To '.length), accounts)
+}
+
+/**
+ * Inverse of `accountBalance`: given the legacy stored balance for an account, back-calculate the
+ * opening balance such that `accountBalance({ ...account, openingBalance: result }, txns)` equals
+ * `storedBalance`.
+ */
+export function backCalcOpeningBalance(storedBalance: number, accountId: string, txns: Transaction[]): number {
+  let delta = 0
+  for (const t of txns) {
+    delta += txnDelta(t, accountId)
+  }
+  return storedBalance - delta
+}
+
+export interface LedgerMigrationPatches {
+  txns: { id: string; accountId: string; toAccountId?: string }[]
+  accounts: { id: string; openingBalance: number }[]
+}
+
+/**
+ * Pure planner: figures out which transaction/account docs are missing the new ledger fields and
+ * what values they should get. Callers persist the returned patches; nothing here touches storage.
+ */
+export function computeLedgerMigration(accounts: Account[], txns: Transaction[]): LedgerMigrationPatches {
+  const txnPatches: { id: string; accountId: string; toAccountId?: string }[] = []
+
+  for (const t of txns) {
+    if (t.accountId) continue // already migrated
+    const accountId = resolveAccountId(t.account, accounts)
+    if (!accountId) continue // can't resolve — skip, leave as-is
+
+    const patch: { id: string; accountId: string; toAccountId?: string } = { id: t.id, accountId }
+    if (t.type === 'transfer') {
+      const toAccountId = parseTransferDestId(t.merchant, accounts)
+      if (toAccountId) patch.toAccountId = toAccountId
+    }
+    txnPatches.push(patch)
+  }
+
+  // Reflect the resolved accountIds so opening-balance back-calc sees the correct deltas.
+  const patchById = new Map(txnPatches.map((p) => [p.id, p]))
+  const resolvedTxns: Transaction[] = txns.map((t) => {
+    const p = patchById.get(t.id)
+    if (!p) return t
+    return { ...t, accountId: p.accountId, ...(p.toAccountId ? { toAccountId: p.toAccountId } : {}) }
+  })
+
+  const accountPatches: { id: string; openingBalance: number }[] = []
+  for (const a of accounts) {
+    if (a.openingBalance !== undefined) continue // already migrated
+    accountPatches.push({ id: a.id, openingBalance: backCalcOpeningBalance(a.balance, a.id, resolvedTxns) })
+  }
+
+  return { txns: txnPatches, accounts: accountPatches }
+}

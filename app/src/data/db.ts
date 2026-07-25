@@ -15,6 +15,7 @@ import {
   type Subscription,
   type IncomeEntry,
 } from './mockData'
+import { computeLedgerMigration } from './migrate'
 
 /**
  * Local-first data layer.
@@ -90,6 +91,36 @@ export async function seedIfEmpty(): Promise<void> {
   await seedCollection('holding', seedHoldings)
   await seedCollection('subscription', seedSubs)
   await seedCollection('income', seedIncome)
+}
+
+/**
+ * Backfills `Account.openingBalance` and `Transaction.accountId`/`toAccountId` on data that was
+ * seeded/entered before those fields existed (see docs/superpowers/specs/2026-07-23-ledger-foundation-design.md).
+ * Safe to call on every load: `computeLedgerMigration` only returns patches for docs that still
+ * need them, so an already-migrated store produces zero writes.
+ */
+export async function migrateLedger(): Promise<void> {
+  const accounts = await listAccounts()
+  const txns = await listTransactions()
+  const patches = computeLedgerMigration(accounts, txns)
+
+  const txnById = new Map(txns.map((t) => [t.id, t]))
+  for (const p of patches.txns) {
+    const t = txnById.get(p.id)
+    if (!t) continue
+    await putEntity('transaction', {
+      ...t,
+      accountId: p.accountId,
+      ...(p.toAccountId ? { toAccountId: p.toAccountId } : {}),
+    })
+  }
+
+  const accountById = new Map(accounts.map((a) => [a.id, a]))
+  for (const p of patches.accounts) {
+    const a = accountById.get(p.id)
+    if (!a) continue
+    await putEntity('account', { ...a, openingBalance: p.openingBalance })
+  }
 }
 
 // ---- typed helpers --------------------------------------------------------

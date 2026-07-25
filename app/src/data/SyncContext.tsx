@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { seedIfEmpty, startSync, stopSync, getHubUrl, setHubUrl, pingHub, type SyncState } from './db'
+import { seedIfEmpty, migrateLedger, startSync, stopSync, getHubUrl, setHubUrl, pingHub, type SyncState } from './db'
 
 interface SyncContextValue {
   state: SyncState
@@ -23,9 +23,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    seedIfEmpty().finally(() => {
-      if (!cancelled) setReady(true)
-    })
+    seedIfEmpty()
+      .then(() => migrateLedger().catch((err) => console.error('migrateLedger failed', err)))
+      .finally(() => {
+        if (!cancelled) setReady(true)
+      })
     return () => {
       cancelled = true
     }
