@@ -50,4 +50,15 @@ export function iconForCategory(category: string): LucideIcon {
   return CATEGORY_ICON[category] ?? Wallet
 }
 
+/**
+ * Owner-filter membership test used everywhere transactions are shown for an active
+ * profile/owner filter. `filter === 'All'` matches everything; otherwise a transaction
+ * matches when its `owner` is the filtered person OR it's tagged `shared` (joint expenses
+ * are paid from one account but should show up under both people — see E1 spec).
+ */
+export function matchesOwner(t: { owner: string; shared?: boolean }, filter: string): boolean {
+  if (filter === 'All') return true
+  return t.owner === filter || t.shared === true
+}
+
 export const fallbackIcon = MoreHorizontal

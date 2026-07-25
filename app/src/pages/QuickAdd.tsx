@@ -13,6 +13,7 @@ import {
   Home as HomeIcon,
   MoreHorizontal,
   Camera,
+  Users,
 } from 'lucide-react'
 import { Screen } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
@@ -42,6 +43,7 @@ export function QuickAdd() {
   const [category, setCategory] = useState('Groceries')
   const [accountId, setAccountId] = useState('')
   const [note, setNote] = useState('')
+  const [shared, setShared] = useState(false)
 
   useEffect(() => {
     if (!accountId && accounts.length > 0) setAccountId(accounts[0].id)
@@ -74,6 +76,7 @@ export function QuickAdd() {
       owner: active,
       source: 'manual',
       type: 'expense',
+      shared,
     })
     navigate('/transactions')
   }
@@ -199,6 +202,38 @@ export function QuickAdd() {
             )
           })}
       </div>
+
+      <button
+        onClick={() => setShared((s) => !s)}
+        className="mt-4 flex w-full items-center gap-3 rounded-[16px] border px-4 py-3.5 text-left"
+        style={
+          shared
+            ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6' }
+            : { background: 'var(--surface)', borderColor: 'var(--border)' }
+        }
+      >
+        <div
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+          style={{ background: shared ? 'rgba(180,76,246,.24)' : 'var(--border)', color: shared ? '#B44CF6' : 'var(--text-3)' }}
+        >
+          <Users size={16} strokeWidth={1.8} />
+        </div>
+        <div className="flex-1">
+          <div className="text-[13px] font-semibold">Shared / joint</div>
+          <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+            Benefits both of you — shows up for {members.wife.name} too
+          </div>
+        </div>
+        <div
+          className="flex h-6 w-11 shrink-0 items-center rounded-full px-[3px] transition-colors"
+          style={{ background: shared ? '#B44CF6' : 'var(--border-strong)' }}
+        >
+          <div
+            className="h-[18px] w-[18px] rounded-full bg-white transition-transform"
+            style={{ transform: shared ? 'translateX(20px)' : 'translateX(0)' }}
+          />
+        </div>
+      </button>
 
       <textarea
         value={note}

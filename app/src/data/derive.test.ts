@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toIdr, monthTotals } from './derive'
+import { toIdr, monthTotals, matchesOwner } from './derive'
 import type { Transaction } from './mockData'
 
 describe('toIdr', () => {
@@ -112,5 +112,34 @@ describe('monthTotals', () => {
     ]
     // Same totals as without the transfer — it contributes 0 to both income and spent.
     expect(monthTotals(withTransfer, 2026, 6)).toEqual({ spent: 262_500, income: 500_000 })
+  })
+})
+
+describe('matchesOwner', () => {
+  const basOwned = { owner: 'Bas' }
+  const tereOwned = { owner: 'Tere' }
+  const basSharedTxn = { owner: 'Bas', shared: true }
+  const tereSharedTxn = { owner: 'Tere', shared: true }
+  const basNotShared = { owner: 'Bas', shared: false }
+
+  it('"All" shows every transaction regardless of owner or shared flag', () => {
+    expect(matchesOwner(basOwned, 'All')).toBe(true)
+    expect(matchesOwner(tereOwned, 'All')).toBe(true)
+    expect(matchesOwner(basSharedTxn, 'All')).toBe(true)
+  })
+
+  it('Bas sees his own transactions plus shared ones', () => {
+    expect(matchesOwner(basOwned, 'Bas')).toBe(true)
+    expect(matchesOwner(tereSharedTxn, 'Bas')).toBe(true)
+  })
+
+  it('Tere does NOT see Bas non-shared transactions', () => {
+    expect(matchesOwner(basOwned, 'Tere')).toBe(false)
+    expect(matchesOwner(basNotShared, 'Tere')).toBe(false)
+  })
+
+  it('both people see a shared transaction', () => {
+    expect(matchesOwner(basSharedTxn, 'Bas')).toBe(true)
+    expect(matchesOwner(basSharedTxn, 'Tere')).toBe(true)
   })
 })

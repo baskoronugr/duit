@@ -48,6 +48,8 @@ export interface Transaction {
   owner: 'Bas' | 'Tere'
   source: 'manual' | 'telegram' | 'screenshot'
   type: 'expense' | 'income' | 'transfer'
+  /** Joint/shared expense: benefits both people though paid from one account (owner stays the payer). Missing/false = not shared. */
+  shared?: boolean
 }
 
 export const transactions: Transaction[] = [

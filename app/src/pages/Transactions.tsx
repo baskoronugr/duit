@@ -4,9 +4,10 @@ import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
 import { CategoryIcon } from '../components/CategoryIcon'
+import { SharedBadge } from '../components/SharedBadge'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
-import { monthTotals, iconForCategory } from '../data/derive'
+import { monthTotals, iconForCategory, matchesOwner } from '../data/derive'
 import type { Transaction } from '../data/mockData'
 
 const chips = ['July', 'Category', 'Account', 'Type']
@@ -25,7 +26,7 @@ export function Transactions() {
   const { items } = useCollection<Transaction>('transaction')
 
   const filtered = useMemo(
-    () => items.filter((t) => owner === 'All' || t.owner === owner),
+    () => items.filter((t) => matchesOwner(t, owner)),
     [items, owner],
   )
 
@@ -132,7 +133,10 @@ export function Transactions() {
               >
                 <CategoryIcon icon={iconForCategory(t.category)} color={t.categoryColor} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-semibold">{t.merchant}</div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="text-[13px] font-semibold">{t.merchant}</div>
+                    {t.shared && <SharedBadge />}
+                  </div>
                   <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
                     {t.category} · {t.account} · <span style={{ color: 'var(--accent-link)' }}>{t.source}</span> · {t.owner}
                   </div>

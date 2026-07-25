@@ -9,6 +9,7 @@ import { Carousel } from '../components/Carousel'
 import { GradientProgressBar, ProgressBar } from '../components/ProgressBar'
 import { DonutRing } from '../components/DonutRing'
 import { CategoryIcon } from '../components/CategoryIcon'
+import { SharedBadge } from '../components/SharedBadge'
 import { formatAmount } from '../data/currency'
 import { useProfile } from '../theme/ProfileContext'
 import { useCollection } from '../data/useCollection'
@@ -578,7 +579,10 @@ function RecentTransactionsCard() {
           >
             <CategoryIcon icon={icon} color={t.categoryColor} />
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-semibold">{t.merchant}</div>
+              <div className="flex items-center gap-1.5">
+                <div className="text-[13px] font-semibold">{t.merchant}</div>
+                {t.shared && <SharedBadge />}
+              </div>
               <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
                 {t.account} · <span style={{ color: 'var(--accent-link)' }}>{t.source}</span>
               </div>
