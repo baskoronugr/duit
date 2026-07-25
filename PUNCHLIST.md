@@ -77,12 +77,12 @@ filter the hero data or recent-transactions list. Wire it or remove it.
 - **Privacy: RESOLVED** — no full statements; only receipt/single-transaction images go to Gemini.
 
 ### POST-SPEC-3 FEEDBACK (23 Jul) — Spec 4 candidates
-- [ ] **Owner filter doesn't change amounts** (Dashboard All/Bas/Tere is decorative). Make the hero
-  numbers + spending recompute per owner: filter accounts/holdings by `owner`, transactions by
-  `matchesOwner` (shared counts for both). BUG the user hit.
-- [ ] **Unify budget ↔ expense categories** — one shared category list used by both the budget
-  screen and the expense category picker (fixes the Subscription/Subscriptions-style drift). Single
-  source of truth for categories; migrate existing name mismatches.
+- [x] **Owner filter now changes amounts** — DONE (branch `feat/owner-filter-categories`, merged).
+  Dashboard hero/spending/at-risk/recent-txns recompute per owner; verified (Tere → net worth 13.45M,
+  cash 0). Note: Summary/other screens' owner views not in scope of that fix.
+- [x] **Unified budget ↔ expense categories** — DONE (merged). Shared `data/categories.ts` list used
+  by expense picker + budget screens; `canonicalCategory` + migration fix the Subscription drift.
+  Verified: Summary budget-adherence now = spending (Rp 518,800). 90 tests.
 - [ ] **Card analysis** — the hero carousel card's top-right icon should open an analysis of that
   specific card (net worth / cash / portfolio / debt breakdown + trend). Needs design.
 - [ ] **Better analysis dashboard** — richer analytics view. Needs design/scope.
