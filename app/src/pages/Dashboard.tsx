@@ -300,13 +300,26 @@ interface HeroSlideProps {
   gradient: string
   icon: typeof Wallet
   revealed: boolean
+  onReveal?: () => void
 }
 
-function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon, revealed }: HeroSlideProps) {
+function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon, revealed, onReveal }: HeroSlideProps) {
+  const blurred = !revealed
   return (
     <div
       className="rounded-[24px] p-5 shadow-[0_16px_40px_rgba(124,58,237,0.28)]"
-      style={{ background: gradient }}
+      style={{ background: gradient, cursor: blurred ? 'pointer' : undefined }}
+      onClick={blurred ? onReveal : undefined}
+      role={blurred ? 'button' : undefined}
+      tabIndex={blurred ? 0 : undefined}
+      aria-label={blurred ? `Reveal ${label}` : undefined}
+      onKeyDown={
+        blurred
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') onReveal?.()
+            }
+          : undefined
+      }
     >
       <div className="flex items-center justify-between">
         <div className="text-[12px] font-semibold text-white/85">{label}</div>
@@ -353,12 +366,26 @@ function HeroCarousel({
   debtValue,
   nextDue,
 }: HeroCarouselProps) {
+  // Global reveal (header eye toggle) shows every card. When the global toggle is off,
+  // an individual card can still be tapped/clicked to reveal just that card, without
+  // affecting the others or the global setting.
+  const [revealedCards, setRevealedCards] = useState<Set<string>>(new Set())
+
+  function isCardRevealed(key: string): boolean {
+    return revealed || revealedCards.has(key)
+  }
+
+  function revealCard(key: string) {
+    setRevealedCards((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
+  }
+
   return (
     <Carousel>
       {[
         <HeroSlide
           key="nw"
-          revealed={revealed}
+          revealed={isCardRevealed('nw')}
+          onReveal={() => revealCard('nw')}
           label="Net worth"
           amount={formatAmount(netWorthValue, 'IDR')}
           sub={`≈ consolidated in IDR · FX ${fxLabel}`}
@@ -369,7 +396,8 @@ function HeroCarousel({
         />,
         <HeroSlide
           key="cash"
-          revealed={revealed}
+          revealed={isCardRevealed('cash')}
+          onReveal={() => revealCard('cash')}
           label="Cash on hand"
           amount={formatAmount(cashValue, 'IDR')}
           sub={`liquid across ${accountsCount} accounts`}
@@ -380,7 +408,8 @@ function HeroCarousel({
         />,
         <HeroSlide
           key="port"
-          revealed={revealed}
+          revealed={isCardRevealed('port')}
+          onReveal={() => revealCard('port')}
           label="Portfolio"
           amount={`≈ ${formatAmount(portfolioValue, 'IDR')}`}
           sub="gold · stocks · reksadana · crypto"
@@ -391,7 +420,8 @@ function HeroCarousel({
         />,
         <HeroSlide
           key="debt"
-          revealed={revealed}
+          revealed={isCardRevealed('debt')}
+          onReveal={() => revealCard('debt')}
           label="Total owed"
           amount={formatAmount(debtValue, 'IDR')}
           sub="credit cards + loans"

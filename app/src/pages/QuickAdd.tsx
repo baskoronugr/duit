@@ -14,10 +14,12 @@ import {
   MoreHorizontal,
   Camera,
   Users,
+  Repeat,
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Screen } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
-import { members } from '../data/mockData'
+import { members, budgetCategories } from '../data/mockData'
 import type { Account } from '../data/mockData'
 import { putTransaction, newId } from '../data/db'
 import { useCollection } from '../data/useCollection'
@@ -33,6 +35,25 @@ const categories = [
   { name: 'Home', icon: HomeIcon, color: '#F6CE45' },
 ]
 
+// Maps the icon keys used by app-wide budget category presets (data/mockData.ts) to
+// their lucide-react component, so "More" can surface the full preset category list
+// (including ones like Subscriptions/Household/Other that aren't in the quick-pick row).
+const PRESET_ICON: Record<string, LucideIcon> = {
+  'shopping-cart': ShoppingCart,
+  utensils: Coffee,
+  car: Car,
+  repeat: Repeat,
+  home: HomeIcon,
+  'heart-pulse': Heart,
+  'more-horizontal': MoreHorizontal,
+}
+
+const quickCategoryNames = new Set(categories.map((c) => c.name))
+const moreCategories = budgetCategories
+  .filter((b) => !quickCategoryNames.has(b.name))
+  .map((b) => ({ name: b.name, icon: PRESET_ICON[b.icon] ?? MoreHorizontal, color: b.color }))
+const allCategories = [...categories, ...moreCategories]
+
 const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'k', '0', 'back']
 
 export function QuickAdd() {
@@ -44,6 +65,7 @@ export function QuickAdd() {
   const [accountId, setAccountId] = useState('')
   const [note, setNote] = useState('')
   const [shared, setShared] = useState(false)
+  const [showAllCategories, setShowAllCategories] = useState(false)
 
   useEffect(() => {
     if (!accountId && accounts.length > 0) setAccountId(accounts[0].id)
@@ -61,7 +83,7 @@ export function QuickAdd() {
 
   async function save() {
     if (parsed === null || parsed <= 0) return
-    const cat = categories.find((c) => c.name === category)
+    const cat = allCategories.find((c) => c.name === category)
     const selectedAccount = accounts.find((a) => a.id === accountId)
     await putTransaction({
       id: newId('txn'),
@@ -145,7 +167,7 @@ export function QuickAdd() {
         Category
       </div>
       <div className="mt-2.5 grid grid-cols-4 gap-2.5">
-        {categories.map((c) => {
+        {(showAllCategories ? allCategories : categories).map((c) => {
           const active = c.name === category
           return (
             <button key={c.name} onClick={() => setCategory(c.name)} className="flex flex-col items-center gap-1.5">
@@ -165,17 +187,23 @@ export function QuickAdd() {
             </button>
           )
         })}
-        <button className="flex flex-col items-center gap-1.5">
-          <div
-            className="flex h-[52px] w-[52px] items-center justify-center rounded-full border"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-3)' }}
+        {moreCategories.length > 0 && (
+          <button
+            onClick={() => setShowAllCategories((s) => !s)}
+            className="flex flex-col items-center gap-1.5"
+            aria-expanded={showAllCategories}
           >
-            <MoreHorizontal size={18} strokeWidth={1.8} />
-          </div>
-          <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-            More
-          </div>
-        </button>
+            <div
+              className="flex h-[52px] w-[52px] items-center justify-center rounded-full border"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-3)' }}
+            >
+              <MoreHorizontal size={18} strokeWidth={1.8} />
+            </div>
+            <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+              {showAllCategories ? 'Less' : 'More'}
+            </div>
+          </button>
+        )}
       </div>
 
       <div className="mt-5 text-[12px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
