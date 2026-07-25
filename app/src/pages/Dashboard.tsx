@@ -37,6 +37,7 @@ import {
   type MonthlySpending,
 } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
+import { matchesOwner } from '../data/derive'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
 
@@ -101,9 +102,17 @@ export function Dashboard() {
   const y = now.getFullYear()
   const m0 = now.getMonth()
 
-  const port = portfolioTotals(holdings, fx, cryptoUsd)
-  const spend = monthlySpending(txns, budgets, fx, y, m0)
-  const atRisk: AtRiskItem[] = budgetsWithDerivedSpent(budgets, txns, fx, y, m0)
+  // Owner-filtered inputs: accounts/holdings restricted to the selected owner, transactions
+  // restricted via matchesOwner (shared txns count for both people). Balance derivation
+  // (accountBalance/cashOnHandIdr/debtIdr/netWorthIdr) still needs the FULL txns list — an
+  // account's balance depends on every transaction that touches it, not just who entered it.
+  const ownedAccounts = owner === 'All' ? accounts : accounts.filter((a) => a.owner === owner)
+  const ownedHoldings = owner === 'All' ? holdings : holdings.filter((h) => h.owner === owner)
+  const ownedTxns = txns.filter((t) => matchesOwner(t, owner))
+
+  const port = portfolioTotals(ownedHoldings, fx, cryptoUsd)
+  const spend = monthlySpending(ownedTxns, budgets, fx, y, m0)
+  const atRisk: AtRiskItem[] = budgetsWithDerivedSpent(budgets, ownedTxns, fx, y, m0)
     .map((c) => ({
       id: c.id,
       name: c.name,
@@ -115,11 +124,11 @@ export function Dashboard() {
     .filter((c) => c.percent >= 90)
     .sort((a, b) => b.percent - a.percent)
     .slice(0, 3)
-  const nwValue = netWorthIdr(accounts, holdings, txns, fx, cryptoUsd)
-  const cashValue = cashOnHandIdr(accounts, txns, fx)
-  const debtValue = debtIdr(accounts, txns, fx)
-  const accountsCount = accounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
-  const card = accounts.find((a) => a.type === 'credit_card')
+  const nwValue = netWorthIdr(ownedAccounts, ownedHoldings, txns, fx, cryptoUsd)
+  const cashValue = cashOnHandIdr(ownedAccounts, txns, fx)
+  const debtValue = debtIdr(ownedAccounts, txns, fx)
+  const accountsCount = ownedAccounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
+  const card = ownedAccounts.find((a) => a.type === 'credit_card')
   const fxLabel = formatFxDate(meta.fetchedAt, netWorthMeta.fxDate)
 
   const trendPoints = spendingHistory.trend
@@ -241,7 +250,7 @@ export function Dashboard() {
           </Surface>
         </Link>
 
-        <RecentTransactionsCard />
+        <RecentTransactionsCard txns={ownedTxns} />
 
         <Link
           to="/summary"
@@ -285,6 +294,7 @@ export function Dashboard() {
           debtValue={debtValue}
           nextDue={card?.dueDate ?? '—'}
           atRisk={atRisk}
+          ownedTxns={ownedTxns}
         />
       </div>
     </Screen>
@@ -588,9 +598,8 @@ function RenewalsCard() {
   )
 }
 
-function RecentTransactionsCard() {
-  const { items } = useCollection<Transaction>('transaction')
-  const transactions = [...items].sort((a, b) => (a.date < b.date ? 1 : -1))
+function RecentTransactionsCard({ txns }: { txns: Transaction[] }) {
+  const transactions = [...txns].sort((a, b) => (a.date < b.date ? 1 : -1))
   return (
     <Surface className="mt-4">
       <div className="flex items-baseline justify-between">
@@ -644,6 +653,7 @@ function DesktopDashboard({
   debtValue,
   nextDue,
   atRisk,
+  ownedTxns,
 }: {
   owner: Owner
   setOwner: (o: Owner) => void
@@ -652,6 +662,7 @@ function DesktopDashboard({
   revealed: boolean
   spend: MonthlySpending
   atRisk: AtRiskItem[]
+  ownedTxns: Transaction[]
 } & Omit<HeroCarouselProps, 'revealed'>) {
   const { active } = useProfile()
   return (
@@ -689,7 +700,7 @@ function DesktopDashboard({
         </div>
         <div className="col-span-1 flex flex-col gap-5">
           <RenewalsCard />
-          <RecentTransactionsCard />
+          <RecentTransactionsCard txns={ownedTxns} />
         </div>
       </div>
     </>
