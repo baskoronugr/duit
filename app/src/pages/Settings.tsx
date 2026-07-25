@@ -5,9 +5,11 @@ import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { SyncSection } from '../components/SyncSection'
 import { formatAmount, type CurrencyCode } from '../data/currency'
-import { type Account } from '../data/mockData'
+import { type Account, type Transaction } from '../data/mockData'
 import { listAccounts, putAccount } from '../data/db'
 import { useSync } from '../data/SyncContext'
+import { useCollection } from '../data/useCollection'
+import { accountBalance } from '../data/aggregates'
 
 const TYPES: { value: Account['type']; label: string; icon: LucideIcon; color: string }[] = [
   { value: 'bank', label: 'Bank', icon: Landmark, color: '#60A5FA' },
@@ -27,6 +29,7 @@ export function Settings() {
   const { changeTick } = useSync()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [adding, setAdding] = useState(false)
+  const { items: txns } = useCollection<Transaction>('transaction')
 
   // form state
   const [type, setType] = useState<Account['type']>('bank')
@@ -126,7 +129,7 @@ export function Settings() {
                 </div>
               </div>
               <div className="text-[12.5px] font-semibold tnum" style={{ color: 'var(--text-2)' }}>
-                {formatAmount(a.balance, a.currency)}
+                {formatAmount(accountBalance(a, txns), a.currency)}
               </div>
             </div>
           )

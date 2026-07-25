@@ -4,7 +4,9 @@ import { Screen, Surface } from '../components/Screen'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
 import { ProgressBar } from '../components/ProgressBar'
 import { formatAmount } from '../data/currency'
-import { accounts } from '../data/mockData'
+import type { Account, Transaction } from '../data/mockData'
+import { useCollection } from '../data/useCollection'
+import { accountBalance } from '../data/aggregates'
 
 const stackCards = [
   { name: 'Jenius', masked: '**** 8843', tag: 'USD', bg: '#26262D', ink: '#C9C9D1', top: 0, z: 1 },
@@ -14,9 +16,14 @@ const stackCards = [
 export function Accounts() {
   const [owner, setOwner] = useState<Owner>('All')
   const [fanned, setFanned] = useState(false)
-  const bca = accounts.find((a) => a.id === 'bca-utama')!
-  const bcaEmergency = accounts.find((a) => a.id === 'bca-emergency')!
-  const card = accounts.find((a) => a.type === 'credit_card')!
+  const { items: accounts } = useCollection<Account>('account')
+  const { items: txns } = useCollection<Transaction>('transaction')
+  const bca = accounts.find((a) => a.id === 'bca-utama')
+  const bcaEmergency = accounts.find((a) => a.id === 'bca-emergency')
+  const card = accounts.find((a) => a.type === 'credit_card')
+  const bcaBalance = bca ? accountBalance(bca, txns) : 0
+  const bcaEmergencyBalance = bcaEmergency ? accountBalance(bcaEmergency, txns) : 0
+  const cardBalance = card ? accountBalance(card, txns) : 0
 
   return (
     <Screen>
@@ -94,7 +101,7 @@ export function Accounts() {
             <div className="text-[13px] font-semibold tracking-[2px] tnum text-white/90">**** 4482</div>
           </div>
           <div className="mt-5.5 text-[11.5px] text-white/75">Balance</div>
-          <div className="mt-0.5 text-[28px] font-extrabold tnum text-white">{formatAmount(bca.balance, 'IDR')}</div>
+          <div className="mt-0.5 text-[28px] font-extrabold tnum text-white">{formatAmount(bcaBalance, 'IDR')}</div>
           <div className="mt-3.5 flex items-center justify-between">
             <div className="text-[11.5px] text-white/80">Bas · shared use</div>
             <div className="flex">
@@ -110,9 +117,9 @@ export function Accounts() {
 
       {/* Money map */}
       <Surface className="mt-[18px] !px-[18px] !py-1.5">
-        <MoneyMapRow initial="B" color="#B79AF8" bg="rgba(180,76,246,.16)" name="BCA" sub="2 pockets" amount={formatAmount(bca.balance, 'IDR')} expandable />
-        <PocketRow name="Utama" sub="daily spending" amount={formatAmount(bca.balance - bcaEmergency.balance, 'IDR')} />
-        <PocketRow name="Darurat" sub="locked pocket" amount={formatAmount(bcaEmergency.balance, 'IDR')} last />
+        <MoneyMapRow initial="B" color="#B79AF8" bg="rgba(180,76,246,.16)" name="BCA" sub="2 pockets" amount={formatAmount(bcaBalance, 'IDR')} expandable />
+        <PocketRow name="Utama" sub="daily spending" amount={formatAmount(bcaBalance - bcaEmergencyBalance, 'IDR')} />
+        <PocketRow name="Darurat" sub="locked pocket" amount={formatAmount(bcaEmergencyBalance, 'IDR')} last />
         <MoneyMapRow initial="J" color="#F6CE45" bg="rgba(246,206,69,.14)" name="Bank Jago" sub="Tere" amount="Rp 21.750.000" expandable chevron="right" />
         <MoneyMapRow
           initial="Jn"
@@ -129,53 +136,57 @@ export function Accounts() {
       </Surface>
 
       {/* Credit card */}
-      <div className="mt-4 text-xs font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
-        Credit cards
-      </div>
-      <Surface className="mt-2.5" style={{ borderColor: 'rgba(248,113,113,.25)' }}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px]"
-              style={{ background: 'rgba(248,113,113,.14)', color: '#F87171' }}
-            >
-              <CardIcon size={17} strokeWidth={1.8} />
-            </div>
-            <div>
-              <div className="text-[13.5px] font-bold">{card.name}</div>
-              <div className="text-[11px] tracking-[1px] tnum" style={{ color: 'var(--text-3)' }}>
-                {card.masked}
+      {card && (
+        <>
+          <div className="mt-4 text-xs font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
+            Credit cards
+          </div>
+          <Surface className="mt-2.5" style={{ borderColor: 'rgba(248,113,113,.25)' }}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px]"
+                  style={{ background: 'rgba(248,113,113,.14)', color: '#F87171' }}
+                >
+                  <CardIcon size={17} strokeWidth={1.8} />
+                </div>
+                <div>
+                  <div className="text-[13.5px] font-bold">{card.name}</div>
+                  <div className="text-[11px] tracking-[1px] tnum" style={{ color: 'var(--text-3)' }}>
+                    {card.masked}
+                  </div>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+                  owed
+                </div>
+                <div className="text-[15px] font-extrabold tnum" style={{ color: '#F87171' }}>
+                  {formatAmount(Math.abs(cardBalance), 'IDR')}
+                </div>
               </div>
             </div>
-          </div>
-          <div className="text-right">
-            <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-              owed
+            <div className="mt-3.5">
+              <ProgressBar percent={(Math.abs(cardBalance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
             </div>
-            <div className="text-[15px] font-extrabold tnum" style={{ color: '#F87171' }}>
-              {formatAmount(Math.abs(card.balance), 'IDR')}
+            <div className="mt-[7px] flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
+              <div>{Math.round((Math.abs(cardBalance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, 'IDR')} limit</div>
+              <div>available {formatAmount(card.creditLimit! - Math.abs(cardBalance), 'IDR')}</div>
             </div>
-          </div>
-        </div>
-        <div className="mt-3.5">
-          <ProgressBar percent={(Math.abs(card.balance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
-        </div>
-        <div className="mt-[7px] flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
-          <div>{Math.round((Math.abs(card.balance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, 'IDR')} limit</div>
-          <div>available {formatAmount(card.creditLimit! - Math.abs(card.balance), 'IDR')}</div>
-        </div>
-        <div className="mt-3 flex items-center justify-between">
-          <div
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold"
-            style={{ background: 'rgba(245,158,11,.14)', color: '#F59E0B' }}
-          >
-            due {card.dueDate} · 17 days
-          </div>
-          <button className="rounded-full px-3.5 py-2 text-[11.5px] font-bold" style={{ background: 'var(--nav-pill)', color: 'var(--nav-pill-ink)' }}>
-            Pay bill
-          </button>
-        </div>
-      </Surface>
+            <div className="mt-3 flex items-center justify-between">
+              <div
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold"
+                style={{ background: 'rgba(245,158,11,.14)', color: '#F59E0B' }}
+              >
+                due {card.dueDate} · 17 days
+              </div>
+              <button className="rounded-full px-3.5 py-2 text-[11.5px] font-bold" style={{ background: 'var(--nav-pill)', color: 'var(--nav-pill-ink)' }}>
+                Pay bill
+              </button>
+            </div>
+          </Surface>
+        </>
+      )}
 
       <div className="mt-3.5 text-center text-[11px]" style={{ color: 'var(--text-3)' }}>
         2 archived accounts hidden · <span style={{ color: 'var(--accent-link)' }}>show</span>
