@@ -83,11 +83,16 @@ filter the hero data or recent-transactions list. Wire it or remove it.
 - [x] **Unified budget ↔ expense categories** — DONE (merged). Shared `data/categories.ts` list used
   by expense picker + budget screens; `canonicalCategory` + migration fix the Subscription drift.
   Verified: Summary budget-adherence now = spending (Rp 518,800). 90 tests.
-- [ ] **Card analysis** — the hero carousel card's top-right icon should open an analysis of that
-  specific card (net worth / cash / portfolio / debt breakdown + trend). Needs design.
-- [ ] **Better analysis dashboard** — richer analytics view. Needs design/scope.
-- [ ] **Desktop / PC web view** — a proper wide layout that shows more (the app is mobile-first;
-  desktop has room for denser dashboards, side-by-side panels). Needs design on WHAT extra content.
+- [x] **Card analysis + better analysis dashboard + desktop web view — DONE** (branch
+  `feat/analysis-desktop`, review READY TO MERGE). New `/analysis` screen (spending trends +
+  categories, budget performance, portfolio allocation+growth, Bas vs Tere) with hand-rolled SVG
+  charts; hero card top-right icons deep-link into it; **monthly snapshots** recorded so net-worth
+  trends accumulate; **desktop multi-column layout** (all 4 cards + panels at once on `lg+`). 109
+  tests. Spec: `docs/superpowers/specs/2026-07-23-analysis-desktop-design.md`.
+  POLISH follow-ups (minor, from review): (a) analysis card anchors are loosely mapped — net-worth
+  icon lands on Bas-vs-Tere, cash on Spending; tighten. (b) LineChart collapses same month across
+  different years once >12 months of snapshots exist — key x by YYYY-MM. (c) net-worth-trend chart
+  isn't owner-filtered (snapshots are global).
 
 ### "What else worth discussing" (surfaced)
 - Recurring auto-entries (salary, rent) beyond subscriptions.
