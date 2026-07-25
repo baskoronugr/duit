@@ -39,6 +39,8 @@ import {
 import type { FxToIdr } from '../data/prices'
 import { usePrices } from '../data/PricesContext'
 import { matchesOwner } from '../data/derive'
+import { cashFlowSankey } from '../data/analysis'
+import { SankeyChart } from '../components/charts/SankeyChart'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
 
@@ -220,6 +222,9 @@ export function Dashboard() {
           accounts={accounts}
           txns={txns}
           fx={fx}
+          budgets={budgets}
+          year={y}
+          month0={m0}
         />
       </div>
     </Screen>
@@ -708,33 +713,38 @@ function PortfolioLinkCard({
 }
 
 /**
- * Placeholder slot for the Sankey cash-flow chart (income -> categories ->
- * spent vs saved), matching the mockup's "Where the month's money went"
- * panel. The real SankeyChart is built in a later task — this just reserves
- * the spot with a titled Surface so the desktop layout doesn't shift later.
+ * "Where the month's money went" — income splitting into spent vs saved, and spent fanning out
+ * into its top categories, as a hand-rolled Sankey ribbon chart (see `cashFlowSankey` /
+ * `SankeyChart`). Desktop-only: it replaces the D1 placeholder slot in `DesktopDashboard`.
  */
-function CashFlowSankeySlot({ className = '' }: { className?: string }) {
+function CashFlowCard({
+  txns,
+  budgets,
+  fx,
+  year,
+  month0,
+  className = '',
+}: {
+  txns: Transaction[]
+  budgets: BudgetCategory[]
+  fx: FxToIdr
+  year: number
+  month0: number
+  className?: string
+}) {
+  const data = cashFlowSankey(txns, budgets, fx, year, month0)
   return (
     <Surface className={className}>
       <div className="flex items-baseline justify-between gap-3">
         <div>
           <div className="text-[14px] font-bold">Where the month&rsquo;s money went</div>
           <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-3)' }}>
-            income → categories → spent vs saved
+            income → spent / saved → categories
           </div>
         </div>
-        <div
-          className="shrink-0 rounded-full px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.5px]"
-          style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
-        >
-          Cash flow · coming soon
-        </div>
       </div>
-      <div
-        className="mt-4 flex h-[200px] items-center justify-center rounded-[16px] border border-dashed text-[12px]"
-        style={{ borderColor: 'var(--border-strong)', color: 'var(--text-3)' }}
-      >
-        Sankey chart will render here
+      <div className="mt-4">
+        <SankeyChart data={data} height={220} />
       </div>
     </Surface>
   )
@@ -788,6 +798,9 @@ function DesktopDashboard({
   accounts,
   txns,
   fx,
+  budgets,
+  year,
+  month0,
 }: {
   owner: Owner
   setOwner: (o: Owner) => void
@@ -801,6 +814,9 @@ function DesktopDashboard({
   accounts: Account[]
   txns: Transaction[]
   fx: FxToIdr
+  budgets: BudgetCategory[]
+  year: number
+  month0: number
 } & Omit<HeroCarouselProps, 'revealed'>) {
   const { active } = useProfile()
   return (
@@ -838,7 +854,7 @@ function DesktopDashboard({
       <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-5">
           <SpendingCard trendPoints={trendPoints} spend={spend} className="" />
-          <CashFlowSankeySlot />
+          <CashFlowCard txns={ownedTxns} budgets={budgets} fx={fx} year={year} month0={month0} />
           {card && <CreditCardPanel card={card} txns={txns} className="" />}
         </div>
         <div className="flex flex-col gap-5">

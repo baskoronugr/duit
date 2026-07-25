@@ -6,6 +6,7 @@ import {
   portfolioAllocation,
   netWorthTrend,
   ownerComparison,
+  cashFlowSankey,
 } from './analysis'
 import type { Account, Transaction, Holding, BudgetCategory } from './mockData'
 import type { Snapshot } from './snapshots'
@@ -266,5 +267,61 @@ describe('ownerComparison', () => {
     expect(bas.netWorthIdr).toBe(10_700_000)
     // Tere cash: 5,000,000 - 100,000 = 4,900,000; + reksadana 2,100,000 = 7,000,000
     expect(tere.netWorthIdr).toBe(7_000_000)
+  })
+})
+
+describe('cashFlowSankey', () => {
+  const txns: Transaction[] = [
+    txn({ id: 'salary', type: 'income', amount: 10_000_000, date: '2026-07-02', category: 'Other' }),
+    txn({ id: 'groceries', type: 'expense', category: 'Groceries', amount: -2_000_000, date: '2026-07-03' }),
+    txn({ id: 'dining', type: 'expense', category: 'Dining', amount: -1_500_000, date: '2026-07-04' }),
+    // different month — must not leak into July totals
+    txn({ id: 'june-exp', type: 'expense', category: 'Groceries', amount: -900_000, date: '2026-06-15' }),
+  ]
+
+  it('conserves value: income = spent + saved, and spent = sum of category links', () => {
+    const data = cashFlowSankey(txns, [], fx, 2026, 6)
+
+    const incomeNode = data.nodes.find((n) => n.id === 'income')!
+    const spentNode = data.nodes.find((n) => n.id === 'spent')!
+    const savedNode = data.nodes.find((n) => n.id === 'saved')!
+    expect(incomeNode.value).toBe(10_000_000)
+    expect(spentNode.value).toBe(3_500_000)
+    expect(savedNode.value).toBe(6_500_000)
+    expect(spentNode.value + savedNode.value).toBe(incomeNode.value)
+
+    const categoryLinks = data.links.filter((l) => l.source === 'spent')
+    const categoryTotal = categoryLinks.reduce((sum, l) => sum + l.value, 0)
+    expect(categoryTotal).toBe(spentNode.value)
+
+    // income -> spent and income -> saved links also conserve against the income node
+    const fromIncome = data.links.filter((l) => l.source === 'income')
+    expect(fromIncome.reduce((sum, l) => sum + l.value, 0)).toBe(incomeNode.value)
+  })
+
+  it('creates one category node/link per spending category, matching categoryBreakdown amounts', () => {
+    const data = cashFlowSankey(txns, [], fx, 2026, 6)
+    const groceries = data.links.find((l) => l.target === 'cat:Groceries')
+    const dining = data.links.find((l) => l.target === 'cat:Dining')
+    expect(groceries?.value).toBe(2_000_000)
+    expect(dining?.value).toBe(1_500_000)
+  })
+
+  it('floors saved at 0 when spend exceeds income (no saved node/link)', () => {
+    const overspent: Transaction[] = [
+      txn({ id: 'salary', type: 'income', amount: 1_000_000, date: '2026-07-02' }),
+      txn({ id: 'big-expense', type: 'expense', category: 'Groceries', amount: -3_000_000, date: '2026-07-03' }),
+    ]
+    const data = cashFlowSankey(overspent, [], fx, 2026, 6)
+    expect(data.nodes.find((n) => n.id === 'saved')).toBeUndefined()
+    expect(data.links.some((l) => l.target === 'saved')).toBe(false)
+    const spentNode = data.nodes.find((n) => n.id === 'spent')!
+    expect(spentNode.value).toBe(3_000_000)
+  })
+
+  it('returns an empty structure when there is no income and no spend that month', () => {
+    const empty: Transaction[] = [txn({ id: 'other-month', type: 'expense', amount: -500_000, date: '2026-06-01' })]
+    const data = cashFlowSankey(empty, [], fx, 2026, 6)
+    expect(data).toEqual({ nodes: [], links: [] })
   })
 })

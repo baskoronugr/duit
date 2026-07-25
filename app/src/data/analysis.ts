@@ -160,6 +160,69 @@ export function netWorthTrend(snapshots: Snapshot[]): TrendPoint[] {
     }))
 }
 
+export interface SankeyNode {
+  id: string
+  label: string
+  color: string
+  value: number
+}
+
+export interface SankeyLink {
+  source: string
+  target: string
+  value: number
+  color: string
+}
+
+export interface SankeyData {
+  nodes: SankeyNode[]
+  links: SankeyLink[]
+}
+
+const SANKEY_INCOME_COLOR = '#34D399'
+const SANKEY_SPENT_COLOR = '#F87171'
+const SANKEY_SAVED_COLOR = '#2DD4BF'
+
+/**
+ * This-month cash flow as a 3-column Sankey: Income splits into Spent vs Saved/Left, and Spent
+ * fans out into its top spending categories. `budgets` isn't needed for this model (categories
+ * come from actual ledger spend, not budget targets) but is accepted to match the call sites'
+ * shape and leave room for a future "vs budget" flow variant.
+ */
+export function cashFlowSankey(
+  txns: Transaction[],
+  _budgets: BudgetCategory[],
+  fx: FxToIdr,
+  year: number,
+  month0: number
+): SankeyData {
+  const { income, spent } = monthTotals(txns, year, month0, fx)
+  const saved = Math.max(0, income - spent)
+
+  if (income <= 0 && spent <= 0) return { nodes: [], links: [] }
+
+  const categories = categoryBreakdown(txns, fx, year, month0).filter((c) => c.amount > 0)
+
+  const nodes: SankeyNode[] = [{ id: 'income', label: 'Income', color: SANKEY_INCOME_COLOR, value: income }]
+  const links: SankeyLink[] = []
+
+  if (spent > 0) {
+    nodes.push({ id: 'spent', label: 'Spent', color: SANKEY_SPENT_COLOR, value: spent })
+    links.push({ source: 'income', target: 'spent', value: spent, color: SANKEY_SPENT_COLOR })
+  }
+  if (saved > 0) {
+    nodes.push({ id: 'saved', label: 'Saved', color: SANKEY_SAVED_COLOR, value: saved })
+    links.push({ source: 'income', target: 'saved', value: saved, color: SANKEY_SAVED_COLOR })
+  }
+  for (const c of categories) {
+    const id = `cat:${c.name}`
+    nodes.push({ id, label: c.name, color: c.color, value: c.amount })
+    links.push({ source: 'spent', target: id, value: c.amount, color: c.color })
+  }
+
+  return { nodes, links }
+}
+
 export interface OwnerStat {
   owner: string
   spent: number
