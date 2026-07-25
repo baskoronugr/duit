@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ChevronDown, Plus, ShoppingCart, Coffee, Car, Zap, Home, Heart, MoreHorizontal, Check } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
@@ -43,6 +43,7 @@ function statusColor(percent: number) {
 }
 
 export function Budgets() {
+  const navigate = useNavigate()
   const { items: rawBudgetCategories } = useCollection<BudgetCategory>('budget')
   const { items: txns } = useCollection<Transaction>('transaction')
   usePrices() // subscribe so the page re-renders when live prices refresh
@@ -145,7 +146,8 @@ export function Budgets() {
           return (
             <div
               key={c.id}
-              className="flex items-center gap-3 py-3.5"
+              onClick={() => navigate(`/budgets/${c.id}/edit`)}
+              className="flex cursor-pointer items-center gap-3 py-3.5"
               style={i < budgetCategories.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}
             >
               <CategoryIcon icon={Icon} color={c.color} size={44} />

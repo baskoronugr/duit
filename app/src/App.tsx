@@ -6,6 +6,7 @@ import { Accounts } from './pages/Accounts'
 import { Transactions } from './pages/Transactions'
 import { EditTransaction } from './pages/EditTransaction'
 import { Budgets } from './pages/Budgets'
+import { EditBudget } from './pages/EditBudget'
 import { Goals } from './pages/Goals'
 import { EditGoal } from './pages/EditGoal'
 import { Investments } from './pages/Investments'
@@ -16,6 +17,7 @@ import { More } from './pages/More'
 import { AddHub } from './pages/AddHub'
 import { Income } from './pages/Income'
 import { Subscriptions } from './pages/Subscriptions'
+import { EditSubscription } from './pages/EditSubscription'
 import { SuggestBudgets } from './pages/SuggestBudgets'
 import { AddIncome } from './pages/add/AddIncome'
 import { AddTransfer } from './pages/add/AddTransfer'
@@ -46,8 +48,10 @@ export default function App() {
         <Route path="/transactions/:id/edit" element={<EditTransaction />} />
         <Route path="/income" element={<Income />} />
         <Route path="/subscriptions" element={<Subscriptions />} />
+        <Route path="/subscriptions/:id/edit" element={<EditSubscription />} />
         <Route path="/budgets" element={<Budgets />} />
         <Route path="/budgets/suggest" element={<SuggestBudgets />} />
+        <Route path="/budgets/:id/edit" element={<EditBudget />} />
         <Route path="/goals" element={<Goals />} />
         <Route path="/goals/:id/edit" element={<EditGoal />} />
         <Route path="/investments" element={<Investments />} />

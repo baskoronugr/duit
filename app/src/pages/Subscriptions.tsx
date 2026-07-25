@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { formatAmount } from '../data/currency'
@@ -7,6 +7,7 @@ import { subscriptionMonthlyIdr } from '../data/derive'
 import type { Subscription } from '../data/mockData'
 
 export function Subscriptions() {
+  const navigate = useNavigate()
   const { items } = useCollection<Subscription>('subscription')
   const sorted = [...items].sort((a, b) => a.renewsInDays - b.renewsInDays)
   const monthlyIdr = items.reduce((s, x) => s + subscriptionMonthlyIdr(x), 0)
@@ -49,7 +50,8 @@ export function Subscriptions() {
         {sorted.map((s, i) => (
           <div
             key={s.id}
-            className="flex items-center gap-3 py-3.5"
+            onClick={() => navigate(`/subscriptions/${s.id}/edit`)}
+            className="flex cursor-pointer items-center gap-3 py-3.5"
             style={i < sorted.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}
           >
             <div
