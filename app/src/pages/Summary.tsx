@@ -72,10 +72,10 @@ export function Summary() {
 
   const port = portfolioTotals(holdings, fx, cryptoUsd)
   const spend = monthlySpending(txns, budgets, fx, y, m0)
-  const cashValue = cashOnHandIdr(accounts, fx)
-  const liabilities = debtIdr(accounts, fx)
+  const cashValue = cashOnHandIdr(accounts, txns, fx)
+  const liabilities = debtIdr(accounts, txns, fx)
   const assets = cashValue + port.currentValueIdr
-  const nwValue = netWorthIdr(accounts, holdings, fx, cryptoUsd)
+  const nwValue = netWorthIdr(accounts, holdings, txns, fx, cryptoUsd)
   const incomeValue = incomeThisMonthIdr(txns, fx, y, m0)
   const netCashFlow = incomeValue - spend.spent
   const accountsCount = accounts.filter((a) => LIQUID_TYPES.includes(a.type)).length

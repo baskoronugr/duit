@@ -59,6 +59,7 @@ export function QuickAdd() {
       category,
       categoryColor: cat?.color ?? '#8E8E99',
       account,
+      accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
       amount: -parsed,
       currency: 'IDR',
       date: new Date().toISOString().slice(0, 10),

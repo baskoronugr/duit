@@ -111,9 +111,9 @@ export function Dashboard() {
     .filter((c) => c.percent >= 90)
     .sort((a, b) => b.percent - a.percent)
     .slice(0, 3)
-  const nwValue = netWorthIdr(accounts, holdings, fx, cryptoUsd)
-  const cashValue = cashOnHandIdr(accounts, fx)
-  const debtValue = debtIdr(accounts, fx)
+  const nwValue = netWorthIdr(accounts, holdings, txns, fx, cryptoUsd)
+  const cashValue = cashOnHandIdr(accounts, txns, fx)
+  const debtValue = debtIdr(accounts, txns, fx)
   const accountsCount = accounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
   const card = accounts.find((a) => a.type === 'credit_card')
   const fxLabel = formatFxDate(meta.fetchedAt, netWorthMeta.fxDate)

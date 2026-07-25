@@ -58,6 +58,7 @@ export function Settings() {
       type,
       currency,
       balance: 0,
+      openingBalance: 0,
       owner,
       color: meta.color,
       ...(type === 'pocket' && parentId ? { parentId } : {}),

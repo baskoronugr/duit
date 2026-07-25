@@ -24,6 +24,7 @@ export function AddTransfer() {
       category: 'Transfer',
       categoryColor: '#A78BFA',
       account: from,
+      accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
       amount: parsed,
       currency: 'IDR',
       date: new Date().toISOString().slice(0, 10),

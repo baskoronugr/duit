@@ -12,7 +12,10 @@ export interface Account {
   masked: string
   type: 'bank' | 'pocket' | 'emoney' | 'cash' | 'credit_card'
   currency: CurrencyCode
+  /** Stored balance — kept for reference only; derivation (accountBalance) does not read this. */
   balance: number
+  /** Balance before any recorded transaction, in the account's currency. Derived balances start here. */
+  openingBalance: number
   owner: 'Bas' | 'Tere'
   color: string
   creditLimit?: number
@@ -21,12 +24,12 @@ export interface Account {
 }
 
 export const accounts: Account[] = [
-  { id: 'bca-utama', name: 'BCA Utama', institution: 'BCA', masked: '**** 4821', type: 'bank', currency: 'IDR', balance: 42_180_000, owner: 'Bas', color: '#60A5FA' },
-  { id: 'bca-emergency', name: 'Emergency pocket', institution: 'BCA', masked: '', type: 'pocket', currency: 'IDR', balance: 38_500_000, owner: 'Bas', color: '#60A5FA', parentId: 'bca-utama' },
-  { id: 'jago-trip', name: 'Trip Jepang pocket', institution: 'Jago', masked: '**** 7216', type: 'pocket', currency: 'IDR', balance: 18_800_000, owner: 'Bas', color: '#F6CE45' },
-  { id: 'gopay', name: 'GoPay', institution: 'GoPay', masked: '', type: 'emoney', currency: 'IDR', balance: 620_000, owner: 'Bas', color: '#34D399' },
-  { id: 'bca-visa', name: 'BCA Visa', institution: 'BCA', masked: '**** 2210', type: 'credit_card', currency: 'IDR', balance: -4_820_000, owner: 'Bas', color: '#B44CF6', creditLimit: 25_000_000, dueDate: '5 Aug' },
-  { id: 'usd-savings', name: 'USD Savings', institution: 'Wise', masked: '**** 9042', type: 'bank', currency: 'USD', balance: 3_920.4, owner: 'Bas', color: '#34D399' },
+  { id: 'bca-utama', name: 'BCA Utama', institution: 'BCA', masked: '**** 4821', type: 'bank', currency: 'IDR', balance: 42_180_000, openingBalance: 13_867_500, owner: 'Bas', color: '#60A5FA' },
+  { id: 'bca-emergency', name: 'Emergency pocket', institution: 'BCA', masked: '', type: 'pocket', currency: 'IDR', balance: 38_500_000, openingBalance: 38_500_000, owner: 'Bas', color: '#60A5FA', parentId: 'bca-utama' },
+  { id: 'jago-trip', name: 'Trip Jepang pocket', institution: 'Jago', masked: '**** 7216', type: 'pocket', currency: 'IDR', balance: 18_800_000, openingBalance: 18_800_000, owner: 'Bas', color: '#F6CE45' },
+  { id: 'gopay', name: 'GoPay', institution: 'GoPay', masked: '', type: 'emoney', currency: 'IDR', balance: 620_000, openingBalance: 765_300, owner: 'Bas', color: '#34D399' },
+  { id: 'bca-visa', name: 'BCA Visa', institution: 'BCA', masked: '**** 2210', type: 'credit_card', currency: 'IDR', balance: -4_820_000, openingBalance: -4_634_000, owner: 'Bas', color: '#B44CF6', creditLimit: 25_000_000, dueDate: '5 Aug' },
+  { id: 'usd-savings', name: 'USD Savings', institution: 'Wise', masked: '**** 9042', type: 'bank', currency: 'USD', balance: 3_920.4, openingBalance: 3_920.4, owner: 'Bas', color: '#34D399' },
 ]
 
 export interface Transaction {
@@ -34,7 +37,11 @@ export interface Transaction {
   merchant: string
   category: string
   categoryColor: string
+  /** Display fallback only — accountId is the source of truth for balance derivation. */
   account: string
+  accountId: string
+  /** Destination account id — transfers only. */
+  toAccountId?: string
   amount: number
   currency: CurrencyCode
   date: string
@@ -44,12 +51,12 @@ export interface Transaction {
 }
 
 export const transactions: Transaction[] = [
-  { id: 't1', merchant: 'Superindo', category: 'Groceries', categoryColor: '#2DD4BF', account: 'BCA Utama', amount: -187_500, currency: 'IDR', date: '2026-07-18', owner: 'Bas', source: 'screenshot', type: 'expense' },
-  { id: 't2', merchant: 'Kopi Kenangan', category: 'Dining', categoryColor: '#60A5FA', account: 'GoPay', amount: -38_000, currency: 'IDR', date: '2026-07-18', owner: 'Tere', source: 'telegram', type: 'expense' },
-  { id: 't3', merchant: 'Salary', category: 'Income', categoryColor: '#34D399', account: 'BCA Utama', amount: 28_500_000, currency: 'IDR', date: '2026-07-17', owner: 'Bas', source: 'manual', type: 'income' },
-  { id: 't4', merchant: 'Grab', category: 'Transport', categoryColor: '#F472B6', account: 'GoPay', amount: -45_000, currency: 'IDR', date: '2026-07-17', owner: 'Bas', source: 'manual', type: 'expense' },
-  { id: 't5', merchant: 'Netflix', category: 'Subscription', categoryColor: '#FB923C', account: 'BCA Visa', amount: -186_000, currency: 'IDR', date: '2026-07-16', owner: 'Bas', source: 'manual', type: 'expense' },
-  { id: 't6', merchant: 'Indomaret', category: 'Groceries', categoryColor: '#2DD4BF', account: 'GoPay', amount: -62_300, currency: 'IDR', date: '2026-07-16', owner: 'Bas', source: 'screenshot', type: 'expense' },
+  { id: 't1', merchant: 'Superindo', category: 'Groceries', categoryColor: '#2DD4BF', account: 'BCA Utama', accountId: 'bca-utama', amount: -187_500, currency: 'IDR', date: '2026-07-18', owner: 'Bas', source: 'screenshot', type: 'expense' },
+  { id: 't2', merchant: 'Kopi Kenangan', category: 'Dining', categoryColor: '#60A5FA', account: 'GoPay', accountId: 'gopay', amount: -38_000, currency: 'IDR', date: '2026-07-18', owner: 'Tere', source: 'telegram', type: 'expense' },
+  { id: 't3', merchant: 'Salary', category: 'Income', categoryColor: '#34D399', account: 'BCA Utama', accountId: 'bca-utama', amount: 28_500_000, currency: 'IDR', date: '2026-07-17', owner: 'Bas', source: 'manual', type: 'income' },
+  { id: 't4', merchant: 'Grab', category: 'Transport', categoryColor: '#F472B6', account: 'GoPay', accountId: 'gopay', amount: -45_000, currency: 'IDR', date: '2026-07-17', owner: 'Bas', source: 'manual', type: 'expense' },
+  { id: 't5', merchant: 'Netflix', category: 'Subscription', categoryColor: '#FB923C', account: 'BCA Visa', accountId: 'bca-visa', amount: -186_000, currency: 'IDR', date: '2026-07-16', owner: 'Bas', source: 'manual', type: 'expense' },
+  { id: 't6', merchant: 'Indomaret', category: 'Groceries', categoryColor: '#2DD4BF', account: 'GoPay', accountId: 'gopay', amount: -62_300, currency: 'IDR', date: '2026-07-16', owner: 'Bas', source: 'screenshot', type: 'expense' },
 ]
 
 export interface BudgetCategory {

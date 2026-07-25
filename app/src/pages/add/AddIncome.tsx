@@ -41,6 +41,7 @@ export function AddIncome() {
       category: 'Income',
       categoryColor: '#34D399',
       account,
+      accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
       amount: parsed,
       currency: 'IDR',
       date,

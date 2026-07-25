@@ -179,6 +179,7 @@ export function ReceiptScan() {
             category,
             categoryColor: CAT_COLOR[category] ?? '#8E8E99',
             account,
+            accountId: '', // TODO: wire to real account picker (ledger-foundation follow-up task)
             amount: -Math.abs(parsed),
             currency: 'IDR',
             date: new Date().toISOString().slice(0, 10),

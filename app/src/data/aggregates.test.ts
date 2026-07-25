@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  txnDelta,
+  accountBalance,
   cashOnHandIdr,
   debtIdr,
   holdingValue,
@@ -23,44 +25,103 @@ function account(overrides: Partial<Account>): Account {
     type: 'bank',
     currency: 'IDR',
     balance: 0,
+    openingBalance: 0,
     owner: 'Bas',
     color: '#000000',
     ...overrides,
   }
 }
 
+describe('txnDelta', () => {
+  it('expense: reduces the balance of the account it hit, 0 for other accounts', () => {
+    const t = txn({ type: 'expense', accountId: 'a', amount: -50_000 })
+    expect(txnDelta(t, 'a')).toBe(-50_000)
+    expect(txnDelta(t, 'b')).toBe(0)
+  })
+
+  it('income: increases the balance of the account it hit, 0 for other accounts', () => {
+    const t = txn({ type: 'income', accountId: 'a', amount: 200_000 })
+    expect(txnDelta(t, 'a')).toBe(200_000)
+    expect(txnDelta(t, 'b')).toBe(0)
+  })
+
+  it('transfer: source loses the amount, destination gains it, others unaffected', () => {
+    const t = txn({ type: 'transfer', accountId: 'a', toAccountId: 'b', amount: 100_000 })
+    expect(txnDelta(t, 'a')).toBe(-100_000)
+    expect(txnDelta(t, 'b')).toBe(100_000)
+    expect(txnDelta(t, 'c')).toBe(0)
+  })
+})
+
+describe('accountBalance', () => {
+  it('opening balance plus one expense plus one income', () => {
+    const a = account({ id: 'a', openingBalance: 1_000_000 })
+    const txns: Transaction[] = [
+      txn({ accountId: 'a', type: 'expense', amount: -200_000 }),
+      txn({ accountId: 'a', type: 'income', amount: 500_000 }),
+    ]
+    // 1,000,000 + 500,000 - 200,000 = 1,300,000
+    expect(accountBalance(a, txns)).toBe(1_300_000)
+  })
+
+  it('a two-legged transfer: source account loses the amount, destination gains it', () => {
+    const source = account({ id: 'src', openingBalance: 1_000_000 })
+    const dest = account({ id: 'dst', openingBalance: 200_000 })
+    const txns: Transaction[] = [txn({ type: 'transfer', accountId: 'src', toAccountId: 'dst', amount: 300_000 })]
+    expect(accountBalance(source, txns)).toBe(700_000)
+    expect(accountBalance(dest, txns)).toBe(500_000)
+  })
+
+  it('credit card: negative opening balance, an expense, then a payment (transfer in) nets correctly', () => {
+    const card = account({ id: 'cc', type: 'credit_card', openingBalance: -1_000_000 })
+    const checking = account({ id: 'chk', openingBalance: 5_000_000 })
+    const txns: Transaction[] = [
+      txn({ accountId: 'cc', type: 'expense', amount: -300_000 }),
+      txn({ type: 'transfer', accountId: 'chk', toAccountId: 'cc', amount: 800_000 }),
+    ]
+    // -1,000,000 - 300,000 + 800,000 = -500,000
+    expect(accountBalance(card, txns)).toBe(-500_000)
+    // checking pays out the transfer: 5,000,000 - 800,000 = 4,200,000
+    expect(accountBalance(checking, txns)).toBe(4_200_000)
+  })
+})
+
 describe('cashOnHandIdr', () => {
   it('sums liquid account types converted to IDR, excluding credit cards', () => {
     const accounts: Account[] = [
-      account({ id: 'bank1', type: 'bank', currency: 'IDR', balance: 10_000_000 }),
-      account({ id: 'pocket1', type: 'pocket', currency: 'IDR', balance: 5_000_000 }),
-      account({ id: 'emoney1', type: 'emoney', currency: 'IDR', balance: 500_000 }),
-      account({ id: 'cash1', type: 'cash', currency: 'IDR', balance: 200_000 }),
-      account({ id: 'usdbank', type: 'bank', currency: 'USD', balance: 100 }),
-      account({ id: 'cc1', type: 'credit_card', currency: 'IDR', balance: -2_000_000 }),
+      account({ id: 'bank1', type: 'bank', currency: 'IDR', openingBalance: 9_000_000 }),
+      account({ id: 'pocket1', type: 'pocket', currency: 'IDR', openingBalance: 5_000_000 }),
+      account({ id: 'emoney1', type: 'emoney', currency: 'IDR', openingBalance: 500_000 }),
+      account({ id: 'cash1', type: 'cash', currency: 'IDR', openingBalance: 200_000 }),
+      account({ id: 'usdbank', type: 'bank', currency: 'USD', openingBalance: 100 }),
+      account({ id: 'cc1', type: 'credit_card', currency: 'IDR', openingBalance: -2_000_000 }),
     ]
+    const txns: Transaction[] = [txn({ accountId: 'bank1', type: 'income', amount: 1_000_000 })]
+    // bank1 derived: 9,000,000 + 1,000,000 = 10,000,000
     // 10,000,000 + 5,000,000 + 500,000 + 200,000 + (100 * 16,000) = 17,300,000
-    expect(cashOnHandIdr(accounts, fx)).toBe(17_300_000)
+    expect(cashOnHandIdr(accounts, txns, fx)).toBe(17_300_000)
   })
 
   it('returns 0 for an empty account list', () => {
-    expect(cashOnHandIdr([], fx)).toBe(0)
+    expect(cashOnHandIdr([], [], fx)).toBe(0)
   })
 })
 
 describe('debtIdr', () => {
-  it('sums abs(balance) for credit cards with negative balance, converted to IDR', () => {
+  it('sums abs(derived balance) for credit cards with negative balance, converted to IDR', () => {
     const accounts: Account[] = [
-      account({ id: 'cc1', type: 'credit_card', currency: 'IDR', balance: -2_000_000 }),
-      account({ id: 'cc2', type: 'credit_card', currency: 'IDR', balance: -500_000 }),
-      account({ id: 'cc3', type: 'credit_card', currency: 'IDR', balance: 100_000 }), // positive, excluded
-      account({ id: 'bank1', type: 'bank', currency: 'IDR', balance: 1_000_000 }), // not a credit card
+      account({ id: 'cc1', type: 'credit_card', currency: 'IDR', openingBalance: -1_500_000 }),
+      account({ id: 'cc2', type: 'credit_card', currency: 'IDR', openingBalance: -500_000 }),
+      account({ id: 'cc3', type: 'credit_card', currency: 'IDR', openingBalance: 100_000 }), // positive, excluded
+      account({ id: 'bank1', type: 'bank', currency: 'IDR', openingBalance: 1_000_000 }), // not a credit card
     ]
-    expect(debtIdr(accounts, fx)).toBe(2_500_000)
+    // cc1 derived: -1,500,000 - 500,000 (expense) = -2,000,000
+    const txns: Transaction[] = [txn({ accountId: 'cc1', type: 'expense', amount: -500_000 })]
+    expect(debtIdr(accounts, txns, fx)).toBe(2_500_000)
   })
 
   it('returns 0 when there are no credit card debts', () => {
-    expect(debtIdr([account({ type: 'bank', balance: 1_000_000 })], fx)).toBe(0)
+    expect(debtIdr([account({ type: 'bank', openingBalance: 1_000_000 })], [], fx)).toBe(0)
   })
 })
 
@@ -138,14 +199,15 @@ describe('holdingValue', () => {
 
 describe('portfolioTotals and netWorthIdr', () => {
   const accounts: Account[] = [
-    account({ id: 'bank1', type: 'bank', currency: 'IDR', balance: 10_000_000 }),
-    account({ id: 'pocket1', type: 'pocket', currency: 'IDR', balance: 5_000_000 }),
-    account({ id: 'emoney1', type: 'emoney', currency: 'IDR', balance: 500_000 }),
-    account({ id: 'cash1', type: 'cash', currency: 'IDR', balance: 200_000 }),
-    account({ id: 'usdbank', type: 'bank', currency: 'USD', balance: 100 }),
-    account({ id: 'cc1', type: 'credit_card', currency: 'IDR', balance: -2_000_000 }),
-    account({ id: 'cc2', type: 'credit_card', currency: 'IDR', balance: -500_000 }),
+    account({ id: 'bank1', type: 'bank', currency: 'IDR', openingBalance: 10_000_000 }),
+    account({ id: 'pocket1', type: 'pocket', currency: 'IDR', openingBalance: 5_000_000 }),
+    account({ id: 'emoney1', type: 'emoney', currency: 'IDR', openingBalance: 500_000 }),
+    account({ id: 'cash1', type: 'cash', currency: 'IDR', openingBalance: 200_000 }),
+    account({ id: 'usdbank', type: 'bank', currency: 'USD', openingBalance: 100 }),
+    account({ id: 'cc1', type: 'credit_card', currency: 'IDR', openingBalance: -2_000_000 }),
+    account({ id: 'cc2', type: 'credit_card', currency: 'IDR', openingBalance: -500_000 }),
   ]
+  const txns: Transaction[] = []
   const holdings: Holding[] = [
     holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 12_000_000 }),
     holding({ id: 'btc', assetClass: 'Crypto', quantity: 0.05, priceCurrency: 'USD', invested: 1_000, currentValue: 1_400 }),
@@ -164,7 +226,7 @@ describe('portfolioTotals and netWorthIdr', () => {
 
   it('computes net worth as cash minus debt plus portfolio value', () => {
     // cash: 17,300,000; debt: 2,500,000; portfolio value: 36,000,000
-    expect(netWorthIdr(accounts, holdings, fx, cryptoUsd)).toBe(17_300_000 - 2_500_000 + 36_000_000)
+    expect(netWorthIdr(accounts, holdings, txns, fx, cryptoUsd)).toBe(17_300_000 - 2_500_000 + 36_000_000)
   })
 
   it('portfolioTotals gainPercent is 0 when nothing invested', () => {
@@ -181,6 +243,7 @@ function txn(overrides: Partial<Transaction>): Transaction {
     category: 'Other',
     categoryColor: '#000000',
     account: 'BCA Utama',
+    accountId: 'acc',
     amount: 0,
     currency: 'IDR',
     date: '2026-07-01',

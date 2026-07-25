@@ -4,22 +4,45 @@ import { getFxToIdr, getCryptoUsd, CRYPTO_IDS, type FxToIdr } from './prices'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
 
+/** The signed effect of a transaction on a given account's balance. */
+export function txnDelta(t: Transaction, accountId: string): number {
+  if (t.type === 'transfer') {
+    return (t.accountId === accountId ? -t.amount : 0) + (t.toAccountId === accountId ? t.amount : 0)
+  }
+  // expense/income: amount is already signed (negative for expense, positive for income).
+  return t.accountId === accountId ? t.amount : 0
+}
+
+/**
+ * An account's balance, derived from its opening balance plus every ledger transaction that
+ * touches it. Assumes each transaction leg's currency equals the account's currency
+ * (cross-currency transfer legs are out of scope for now).
+ */
+export function accountBalance(account: Account, txns: Transaction[]): number {
+  let total = account.openingBalance
+  for (const t of txns) {
+    total += txnDelta(t, account.id)
+  }
+  return total
+}
+
 /** Sum of liquid account balances (bank, pocket, emoney, cash), converted to IDR. Excludes credit cards. */
-export function cashOnHandIdr(accounts: Account[], fx: FxToIdr): number {
+export function cashOnHandIdr(accounts: Account[], txns: Transaction[], fx: FxToIdr): number {
   let total = 0
   for (const a of accounts) {
     if (!LIQUID_TYPES.includes(a.type)) continue
-    total += toIdr(a.balance, a.currency, fx)
+    total += toIdr(accountBalance(a, txns), a.currency, fx)
   }
   return total
 }
 
 /** Sum of what's owed on credit cards (negative balances), converted to IDR. */
-export function debtIdr(accounts: Account[], fx: FxToIdr): number {
+export function debtIdr(accounts: Account[], txns: Transaction[], fx: FxToIdr): number {
   let total = 0
   for (const a of accounts) {
-    if (a.type === 'credit_card' && a.balance < 0) {
-      total += toIdr(Math.abs(a.balance), a.currency, fx)
+    if (a.type === 'credit_card') {
+      const balance = accountBalance(a, txns)
+      if (balance < 0) total += toIdr(Math.abs(balance), a.currency, fx)
     }
   }
   return total
@@ -94,10 +117,15 @@ export function portfolioTotals(
 export function netWorthIdr(
   accounts: Account[],
   holdings: Holding[],
+  txns: Transaction[],
   fx: FxToIdr,
   cryptoUsd: (coinId: string) => number | undefined
 ): number {
-  return cashOnHandIdr(accounts, fx) - debtIdr(accounts, fx) + portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr
+  return (
+    cashOnHandIdr(accounts, txns, fx) -
+    debtIdr(accounts, txns, fx) +
+    portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr
+  )
 }
 
 export interface SpendingBreakdownItem {
