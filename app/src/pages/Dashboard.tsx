@@ -397,7 +397,10 @@ function HeroCards({
   ]
 
   if (layout === 'grid') {
-    return <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">{slides}</div>
+    // Net worth (first slide) gets extra width on xl+ to echo the mockup's
+    // prominent hero treatment — it's the headline number, cash on hand is
+    // the secondary one, portfolio/debt stay supporting.
+    return <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[1.6fr_1fr_1fr_1fr]">{slides}</div>
   }
 
   return <Carousel>{slides}</Carousel>
@@ -704,6 +707,39 @@ function PortfolioLinkCard({
   )
 }
 
+/**
+ * Placeholder slot for the Sankey cash-flow chart (income -> categories ->
+ * spent vs saved), matching the mockup's "Where the month's money went"
+ * panel. The real SankeyChart is built in a later task — this just reserves
+ * the spot with a titled Surface so the desktop layout doesn't shift later.
+ */
+function CashFlowSankeySlot({ className = '' }: { className?: string }) {
+  return (
+    <Surface className={className}>
+      <div className="flex items-baseline justify-between gap-3">
+        <div>
+          <div className="text-[14px] font-bold">Where the month&rsquo;s money went</div>
+          <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-3)' }}>
+            income → categories → spent vs saved
+          </div>
+        </div>
+        <div
+          className="shrink-0 rounded-full px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.5px]"
+          style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
+        >
+          Cash flow · coming soon
+        </div>
+      </div>
+      <div
+        className="mt-4 flex h-[200px] items-center justify-center rounded-[16px] border border-dashed text-[12px]"
+        style={{ borderColor: 'var(--border-strong)', color: 'var(--text-3)' }}
+      >
+        Sankey chart will render here
+      </div>
+    </Surface>
+  )
+}
+
 function FullBreakdownLink({ className = 'mt-4' }: { className?: string }) {
   return (
     <Link
@@ -797,15 +833,22 @@ function DesktopDashboard({
         />
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <SpendingCard trendPoints={trendPoints} spend={spend} className="" />
-        <AtRiskCard atRisk={atRisk} className="" />
-        {card && <CreditCardPanel card={card} txns={txns} className="" />}
-        <RenewalsCard className="" />
-        <GoalsRow goals={goals} accounts={accounts} txns={txns} portfolioValue={portfolioValue} fx={fx} className="" />
-        <PortfolioLinkCard portfolioValue={portfolioValue} gainIdr={portfolioGain} gainPercent={portfolioGainPercent} className="" />
-        <RecentTransactionsCard txns={ownedTxns} className="" />
-        <FullBreakdownLink className="" />
+      {/* Main column (charts + cash-flow slot) + 340px right rail of at-a-glance
+          panels — echoes the mockup's 1fr / 340px overview split. */}
+      <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_340px]">
+        <div className="flex flex-col gap-5">
+          <SpendingCard trendPoints={trendPoints} spend={spend} className="" />
+          <CashFlowSankeySlot />
+          {card && <CreditCardPanel card={card} txns={txns} className="" />}
+        </div>
+        <div className="flex flex-col gap-5">
+          <AtRiskCard atRisk={atRisk} className="" />
+          <RenewalsCard className="" />
+          <GoalsRow goals={goals} accounts={accounts} txns={txns} portfolioValue={portfolioValue} fx={fx} className="" />
+          <PortfolioLinkCard portfolioValue={portfolioValue} gainIdr={portfolioGain} gainPercent={portfolioGainPercent} className="" />
+          <RecentTransactionsCard txns={ownedTxns} className="" />
+          <FullBreakdownLink className="" />
+        </div>
       </div>
     </>
   )
