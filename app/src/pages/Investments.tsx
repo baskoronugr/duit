@@ -154,6 +154,16 @@ export function Investments() {
                           title="Live price"
                         />
                       )}
+                      {/* Crypto with no live price (unmapped symbol or a resolver miss) degrades to the
+                          stored currentValue — surface that visibly instead of looking indistinguishable
+                          from a live-priced row. */}
+                      {h.assetClass === 'Crypto' && !live && (
+                        <span
+                          className="h-[6px] w-[6px] shrink-0 rounded-full"
+                          style={{ background: '#F59E0B' }}
+                          title="Price unavailable — showing manual value"
+                        />
+                      )}
                       {formatAmount(Math.round(valueIdr), 'IDR')}
                     </div>
                     <div className="text-[10px] tnum" style={{ color: gainPercent >= 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}>

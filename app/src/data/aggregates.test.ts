@@ -197,6 +197,23 @@ describe('holdingValue', () => {
     const result = holdingValue(h, fx, () => undefined)
     expect(result.gainPercent).toBe(0)
   })
+
+  it('degrades gracefully for a crypto holding with a symbol not in CRYPTO_IDS — falls back to the stored currentValue, never zero, never live', () => {
+    const unmapped = holding({
+      id: 'not-a-real-symbol',
+      assetClass: 'Crypto',
+      quantity: 10,
+      priceCurrency: 'USD',
+      invested: 500,
+      currentValue: 900,
+    })
+    // Even a resolver that would happily price *any* coin id can't help here — the id never
+    // resolves to a coinId in the first place, so the live branch is never reached.
+    const result = holdingValue(unmapped, fx, () => 99_999)
+    expect(result.valueIdr).toBe(900 * 16_000)
+    expect(result.valueIdr).not.toBe(0)
+    expect(result.live).toBe(false)
+  })
 })
 
 describe('portfolioTotals and netWorthIdr', () => {

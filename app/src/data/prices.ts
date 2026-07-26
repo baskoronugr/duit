@@ -6,8 +6,24 @@ export type FxToIdr = Record<CurrencyCode, number>
 /** Offline default — mirrors the previously hardcoded rates in derive.ts. */
 export const DEFAULT_FX: FxToIdr = { IDR: 1, USD: 16_250, JPY: 108, SGD: 12_050, CNY: 2_250 }
 
-/** Maps a holding id to its CoinGecko coin id. */
-export const CRYPTO_IDS: Record<string, string> = { btc: 'bitcoin' }
+/**
+ * Maps a holding id to its CoinGecko coin id. Only symbols listed here get a live price; a
+ * holding whose id isn't a key here (an "unmapped symbol") simply gets `undefined` from this
+ * lookup — every caller treats that as "not live" and falls back to the holding's stored
+ * `currentValue` rather than pricing it at zero (see `aggregates.holdingValue` and
+ * `analysis.byCurrencyBreakdown`).
+ */
+export const CRYPTO_IDS: Record<string, string> = {
+  btc: 'bitcoin',
+  eth: 'ethereum',
+  sol: 'solana',
+  usdt: 'tether',
+  usdc: 'usd-coin',
+  bnb: 'binancecoin',
+  xrp: 'ripple',
+  ada: 'cardano',
+  doge: 'dogecoin',
+}
 
 export interface PricesSnapshot {
   fxToIdr: FxToIdr

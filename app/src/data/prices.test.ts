@@ -8,6 +8,7 @@ import {
   getPricesMeta,
   DEFAULT_FX,
   STALE_MS,
+  CRYPTO_IDS,
 } from './prices'
 
 /** Minimal in-memory Storage stand-in — tests never touch real localStorage. */
@@ -118,6 +119,26 @@ describe('refreshPrices', () => {
     const snapshot = await refreshPrices({ fetchFn: badFetch, storage })
 
     expect(snapshot.cryptoUsd.bitcoin).toBe(70_000)
+  })
+})
+
+describe('CRYPTO_IDS', () => {
+  it('maps every currently-holdable/seeded coin symbol to its CoinGecko id', () => {
+    expect(CRYPTO_IDS).toMatchObject({
+      btc: 'bitcoin',
+      eth: 'ethereum',
+      sol: 'solana',
+      usdt: 'tether',
+      usdc: 'usd-coin',
+      bnb: 'binancecoin',
+      xrp: 'ripple',
+      ada: 'cardano',
+      doge: 'dogecoin',
+    })
+  })
+
+  it('degrades gracefully for a symbol with no mapping — a plain undefined, never a wrong/fallback coin id', () => {
+    expect(CRYPTO_IDS['not-a-real-symbol']).toBeUndefined()
   })
 })
 
