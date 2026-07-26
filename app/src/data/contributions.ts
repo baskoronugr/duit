@@ -81,6 +81,19 @@ export function goalContribution(
   return { kind: 'tracked', amountIdr: (goal.weight / denom) * inflow }
 }
 
+/**
+ * True when `actualIdr` trails `plannedIdr` by more than 10% — a meaningful shortfall, not
+ * FX-rounding noise. Shared by the aggregate "behind plan" callout and the per-goal contribution
+ * colour so both apply the same tolerance instead of the per-goal row shouting red over a
+ * one-rupiah rounding difference.
+ *
+ * A negative `actualIdr` (a net withdrawal month) always trips this: the gap then exceeds
+ * `plannedIdr` outright, which is correctly "meaningful".
+ */
+export function isMeaningfullyBehindPlan(plannedIdr: number, actualIdr: number): boolean {
+  return plannedIdr > 0 && plannedIdr - actualIdr > plannedIdr * 0.1
+}
+
 export interface ContributedTotal {
   totalIdr: number
   /** True when at least one goal's contribution is unmeasurable (manual backing) — `totalIdr`

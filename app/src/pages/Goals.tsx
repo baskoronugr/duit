@@ -6,7 +6,12 @@ import { DonutRing } from '../components/DonutRing'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
 import { goalSaved, incomeThisMonthIdr, liveInputs, portfolioTotals, savingsPlan } from '../data/aggregates'
-import { contributedThisMonthIdr, goalContribution, type GoalContribution } from '../data/contributions'
+import {
+  contributedThisMonthIdr,
+  goalContribution,
+  isMeaningfullyBehindPlan,
+  type GoalContribution,
+} from '../data/contributions'
 import { usePrices } from '../data/PricesContext'
 import type { Account, Goal, Holding, Transaction } from '../data/mockData'
 import type { Snapshot } from '../data/snapshots'
@@ -44,7 +49,8 @@ export function Goals() {
   const contributedThisMonth = contributedThisMonthIdr(goals, txns, portfolio.investedIdr, snapshots, fx, y, m0)
   // "Meaningfully" trailing plan — a >10% shortfall, not FX-rounding noise — before we call it out.
   const savingsGap = savingPerMonth - contributedThisMonth.totalIdr
-  const hasMeaningfulGap = savingPerMonth > 0 && savingsGap > savingPerMonth * 0.1
+  const hasMeaningfulGap = isMeaningfullyBehindPlan(savingPerMonth, contributedThisMonth.totalIdr)
+  const netWithdrawalThisMonth = contributedThisMonth.totalIdr < 0
 
   return (
     <Screen>
@@ -84,6 +90,10 @@ export function Goals() {
               >
                 {formatAmount(contributedThisMonth.totalIdr, 'IDR')}
               </div>
+            ) : netWithdrawalThisMonth ? (
+              <div className="mt-1 text-2xl font-extrabold tnum" style={{ color: 'var(--text-neg)' }}>
+                Withdrew {formatAmount(Math.abs(contributedThisMonth.totalIdr), 'IDR')}
+              </div>
             ) : (
               <div className="mt-1 text-[15px] font-bold" style={{ color: 'var(--text-3)' }}>
                 No contributions recorded this month
@@ -99,7 +109,9 @@ export function Goals() {
                 className="mt-2.5 rounded-[14px] px-3 py-2 text-[11.5px] font-semibold tnum"
                 style={{ background: 'rgba(245,158,11,.14)', color: '#F59E0B' }}
               >
-                {formatAmount(savingsGap, 'IDR')} behind plan this month
+                {netWithdrawalThisMonth
+                  ? `${formatAmount(savingsGap, 'IDR')} behind plan this month — includes a net withdrawal of ${formatAmount(Math.abs(contributedThisMonth.totalIdr), 'IDR')}`
+                  : `${formatAmount(savingsGap, 'IDR')} behind plan this month`}
               </div>
             )}
           </div>
@@ -158,9 +170,15 @@ export function Goals() {
                   {contribution.kind === 'not-tracked' ? (
                     'not tracked'
                   ) : contribution.amountIdr > 0 ? (
-                    <span style={{ color: contribution.amountIdr >= planned ? 'var(--text-pos)' : 'var(--text-neg)' }}>
+                    <span
+                      style={{
+                        color: isMeaningfullyBehindPlan(planned, contribution.amountIdr) ? 'var(--text-neg)' : 'var(--text-pos)',
+                      }}
+                    >
                       actual {formatAmount(contribution.amountIdr, 'IDR')}
                     </span>
+                  ) : contribution.amountIdr < 0 ? (
+                    <span style={{ color: 'var(--text-neg)' }}>withdrew {formatAmount(Math.abs(contribution.amountIdr), 'IDR')}</span>
                   ) : (
                     'no contributions yet'
                   )}

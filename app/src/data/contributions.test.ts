@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { goalContribution, portfolioInflowIdr, contributedThisMonthIdr } from './contributions'
+import { goalContribution, portfolioInflowIdr, contributedThisMonthIdr, isMeaningfullyBehindPlan } from './contributions'
 import type { Goal, Transaction } from './mockData'
 import type { FxToIdr } from './prices'
 import type { Snapshot } from './snapshots'
@@ -77,6 +77,16 @@ describe('goalContribution', () => {
     ]
     const result = goalContribution(g, [g], txns, 0, [], fx, Y, M0)
     expect(result).toEqual({ kind: 'tracked', amountIdr: 350_000 })
+  })
+
+  it('pocket: a withdrawal exceeding this month\'s deposits nets negative (a real number, not clamped to 0)', () => {
+    const g = goal({ backing: 'pocket', pocketAccountId: 'trip-pocket' })
+    const txns: Transaction[] = [
+      txn({ id: 'in1', type: 'transfer', accountId: 'bca', toAccountId: 'trip-pocket', amount: 100_000, date: '2026-07-10' }),
+      txn({ id: 'out1', type: 'transfer', accountId: 'trip-pocket', toAccountId: 'bca', amount: 600_000, date: '2026-07-15' }),
+    ]
+    const result = goalContribution(g, [g], txns, 0, [], fx, Y, M0)
+    expect(result).toEqual({ kind: 'tracked', amountIdr: -500_000 })
   })
 
   it('pocket: no transfers this month reports tracked zero (not not-tracked)', () => {
@@ -159,5 +169,37 @@ describe('contributedThisMonthIdr', () => {
     const gPocket = goal({ id: 'g1', backing: 'pocket', pocketAccountId: 'trip-pocket', weight: 100 })
     const result = contributedThisMonthIdr([gPocket], [], 0, [], fx, Y, M0)
     expect(result).toEqual({ totalIdr: 0, hasUntracked: false })
+  })
+
+  it('totalIdr goes negative when a pocket withdrawal outweighs the month\'s deposits — not floored at 0', () => {
+    const gPocket = goal({ id: 'g1', backing: 'pocket', pocketAccountId: 'trip-pocket', weight: 100 })
+    const txns: Transaction[] = [
+      txn({ id: 'out1', type: 'transfer', accountId: 'trip-pocket', toAccountId: 'bca', amount: 500_000, date: '2026-07-15' }),
+    ]
+    const result = contributedThisMonthIdr([gPocket], txns, 0, [], fx, Y, M0)
+    expect(result).toEqual({ totalIdr: -500_000, hasUntracked: false })
+  })
+})
+
+describe('isMeaningfullyBehindPlan', () => {
+  it('is false when actual meets or exceeds planned', () => {
+    expect(isMeaningfullyBehindPlan(1_000_000, 1_000_000)).toBe(false)
+    expect(isMeaningfullyBehindPlan(1_000_000, 1_200_000)).toBe(false)
+  })
+
+  it('tolerates a shortfall within 10% of planned (rounding noise, not a real gap)', () => {
+    expect(isMeaningfullyBehindPlan(1_000_000, 950_000)).toBe(false)
+  })
+
+  it('is true once the shortfall exceeds 10% of planned', () => {
+    expect(isMeaningfullyBehindPlan(1_000_000, 850_000)).toBe(true)
+  })
+
+  it('is always true for a net-withdrawal (negative) actual, since the gap exceeds planned outright', () => {
+    expect(isMeaningfullyBehindPlan(1_000_000, -500_000)).toBe(true)
+  })
+
+  it('is false when nothing is planned, regardless of actual — no baseline to fall behind on', () => {
+    expect(isMeaningfullyBehindPlan(0, -500_000)).toBe(false)
   })
 })
