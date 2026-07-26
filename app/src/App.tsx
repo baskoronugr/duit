@@ -32,6 +32,7 @@ import { Summary } from './pages/Summary'
 import { Settings } from './pages/Settings'
 import { Reports } from './pages/Reports'
 import { Analysis } from './pages/Analysis'
+import { Household } from './pages/Household'
 
 export default function App() {
   return (
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="/more" element={<More />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/analysis" element={<Analysis />} />
+          <Route path="/household" element={<Household />} />
         </Routes>
       </AppLayout>
     </div>

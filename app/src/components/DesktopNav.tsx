@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { Home, Wallet, Receipt, PiggyBank, CalendarClock, Target, TrendingUp, LineChart, FileText, Settings, Plus, Check, ChevronDown } from 'lucide-react'
+import { Home, Wallet, Receipt, PiggyBank, CalendarClock, Target, Users, TrendingUp, LineChart, FileText, Settings, Plus, Check, ChevronDown } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useProfile, type ActiveMember } from '../theme/ProfileContext'
 import { SyncBadge } from './SyncBadge'
@@ -18,6 +18,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/budgets', label: 'Budgets', icon: PiggyBank },
   { to: '/recurring', label: 'Recurring', icon: CalendarClock },
   { to: '/goals', label: 'Goals', icon: Target },
+  { to: '/household', label: 'Household', icon: Users },
   { to: '/investments', label: 'Investments', icon: TrendingUp },
   { to: '/analysis', label: 'Analysis', icon: LineChart },
   { to: '/reports', label: 'Reports', icon: FileText },
