@@ -27,8 +27,8 @@ const BAS_BORDER = 'rgba(180,76,246,.3)'
 const TERE_BORDER = 'rgba(244,114,182,.3)'
 const BAS_COLOR = '#B44CF6'
 const TERE_COLOR = '#F472B6'
-const POSITIVE = '#34D399'
-const NEGATIVE = '#F87171'
+const POSITIVE = 'var(--text-pos)'
+const NEGATIVE = 'var(--text-neg)'
 
 type ViewMode = 'side' | 'shared'
 

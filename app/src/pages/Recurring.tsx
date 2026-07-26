@@ -135,7 +135,7 @@ interface SharedProps {
 function StatStrip({ rollup, committed }: { rollup: MonthRollup; committed: number }) {
   const stats = [
     { label: 'committed', value: formatAmount(Math.round(committed), 'IDR') },
-    { label: 'free cash', value: formatAmount(Math.round(rollup.freeAfterCommitments), 'IDR'), color: '#34D399' },
+    { label: 'free cash', value: formatAmount(Math.round(rollup.freeAfterCommitments), 'IDR'), color: 'var(--text-pos)' },
     { label: 'subs count', value: String(rollup.subscriptionsCount) },
   ]
   return (
@@ -170,19 +170,19 @@ function CommitmentsCard({ year, month0, rollup }: { year: number; month0: numbe
       <div className="mt-3 flex flex-col gap-2.5 text-[11.5px]">
         <div className="flex justify-between">
           <span style={{ color: 'var(--text-3)' }}>recurring income</span>
-          <b className="tnum" style={{ color: '#34D399' }}>
+          <b className="tnum" style={{ color: 'var(--text-pos)' }}>
             +{formatAmount(Math.round(rollup.recurringIncome), 'IDR')}
           </b>
         </div>
         <div className="flex justify-between">
           <span style={{ color: 'var(--text-3)' }}>fixed bills</span>
-          <b className="tnum" style={{ color: '#F87171' }}>
+          <b className="tnum" style={{ color: 'var(--text-neg)' }}>
             −{formatAmount(Math.round(rollup.fixedBills), 'IDR')}
           </b>
         </div>
         <div className="flex justify-between">
           <span style={{ color: 'var(--text-3)' }}>subscriptions ({rollup.subscriptionsCount})</span>
-          <b className="tnum" style={{ color: '#F87171' }}>
+          <b className="tnum" style={{ color: 'var(--text-neg)' }}>
             −{formatAmount(Math.round(rollup.subscriptionsTotal), 'IDR')}
           </b>
         </div>

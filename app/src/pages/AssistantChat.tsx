@@ -37,7 +37,7 @@ export function AssistantChat() {
           </div>
           <div className="flex-1">
             <div className="text-[15px] font-extrabold">Ask Duit</div>
-            <div className="text-[10.5px]" style={{ color: '#34D399' }}>
+            <div className="text-[10.5px]" style={{ color: 'var(--text-pos)' }}>
               ● sees your live numbers
             </div>
           </div>
@@ -119,7 +119,7 @@ function AssistantBubble() {
     >
       <div className="text-[13px] leading-relaxed" style={{ color: 'var(--text-2)' }}>
         Dining bulan ini <b className="tnum" style={{ color: 'var(--text)' }}>Rp 2.360.000</b> — naik{' '}
-        <b className="tnum" style={{ color: '#F87171' }}>18%</b> dari Juni (Rp 2.000.000). Penyebab utama: 4× weekend
+        <b className="tnum" style={{ color: 'var(--text-neg)' }}>18%</b> dari Juni (Rp 2.000.000). Penyebab utama: 4× weekend
         brunch &gt; Rp 250k.
       </div>
       <div className="mt-3 rounded-[14px] p-3" style={{ background: 'var(--surface-2)' }}>

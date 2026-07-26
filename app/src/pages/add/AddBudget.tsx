@@ -96,7 +96,7 @@ export function AddBudget() {
       />
       <div
         className="mt-2 rounded-[14px] p-3 text-[11.5px]"
-        style={{ background: 'var(--surface-2)', color: newTotal === 100 ? '#34D399' : '#F59E0B' }}
+        style={{ background: 'var(--surface-2)', color: newTotal === 100 ? 'var(--text-pos)' : '#F59E0B' }}
       >
         Category weights would total <b className="tnum">{newTotal}%</b>{' '}
         {newTotal === 100 ? '— balanced' : '— adjust others to reach 100%'}

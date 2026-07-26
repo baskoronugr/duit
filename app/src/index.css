@@ -38,6 +38,10 @@
   --nav-pill-ink: #111114;
   --shadow-nav: 0 14px 36px rgba(0, 0, 0, 0.35);
   --shadow-dropdown: 0 20px 45px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.2);
+  /* Text-only variants of --color-pos/--color-neg. Dark mode renders byte-identical to the brand literals. */
+  --text-pos: #34d399;
+  --text-neg: #f87171;
 }
 
 :root[data-theme="light"] {
@@ -56,6 +60,14 @@
   --nav-pill-ink: #ffffff;
   --shadow-nav: 0 14px 36px rgba(23, 23, 35, 0.12);
   --shadow-dropdown: 0 20px 45px rgba(23, 23, 35, 0.18);
+  --shadow-card: 0 10px 24px rgba(23, 23, 35, 0.1);
+  /* Darker, same-hue, higher-saturation text variants of --color-pos/--color-neg.
+     Deliberate deviation from "brand colours must be exactly #34D399/#F87171": that
+     constraint still governs the brand literals (theme swatches, chart fills, tinted
+     badges); these tokens exist only so plain amount/delta TEXT clears 4.5:1 on white.
+     Contrast vs #ffffff: pos #047857 = 5.48:1, neg #B91C1C = 6.47:1 (orig: 1.92 / 2.77). */
+  --text-pos: #047857;
+  --text-neg: #b91c1c;
 }
 
 @media (prefers-color-scheme: light) {
@@ -75,6 +87,9 @@
     --nav-pill-ink: #ffffff;
     --shadow-nav: 0 14px 36px rgba(23, 23, 35, 0.12);
     --shadow-dropdown: 0 20px 45px rgba(23, 23, 35, 0.18);
+    --shadow-card: 0 10px 24px rgba(23, 23, 35, 0.1);
+    --text-pos: #047857;
+    --text-neg: #b91c1c;
   }
 }
 

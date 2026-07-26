@@ -141,6 +141,7 @@ export function Budgets() {
         {budgetCategories.map((c, i) => {
           const percent = c.budget > 0 ? Math.round((c.spent / c.budget) * 100) : 0
           const color = statusColor(percent)
+          const textColor = percent >= 100 ? 'var(--text-neg)' : percent >= 80 ? '#F59E0B' : 'var(--text-pos)'
           const Icon = iconMap[c.icon] ?? MoreHorizontal
           const over = c.spent > c.budget
           return (
@@ -164,12 +165,12 @@ export function Budgets() {
                 <div className="mt-1.5">
                   <ProgressBar percent={percent} color={color} height={6} />
                 </div>
-                <div className="mt-1 text-[10.5px] tnum" style={{ color: over ? '#F87171' : 'var(--text-3)' }}>
+                <div className="mt-1 text-[10.5px] tnum" style={{ color: over ? 'var(--text-neg)' : 'var(--text-3)' }}>
                   {over && `over by ${formatAmount(c.spent - c.budget, 'IDR')} · `}
                   {formatAmount(c.spent, 'IDR')} of {formatAmount(c.budget, 'IDR')}
                 </div>
               </div>
-              <div className="text-xs font-bold tnum" style={{ color }}>
+              <div className="text-xs font-bold tnum" style={{ color: textColor }}>
                 {percent}%
               </div>
             </div>

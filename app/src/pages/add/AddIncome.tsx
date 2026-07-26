@@ -69,7 +69,7 @@ export function AddIncome() {
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           className="mt-1.5 w-full bg-transparent text-center text-[40px] font-extrabold tracking-[-1px] tnum outline-none"
-          style={{ color: '#34D399' }}
+          style={{ color: 'var(--text-pos)' }}
         />
         {parsed !== null && (
           <div className="text-[12px] tnum" style={{ color: 'var(--text-3)' }}>

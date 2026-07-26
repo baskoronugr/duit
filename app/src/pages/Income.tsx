@@ -81,7 +81,7 @@ export function Income() {
                 {i.kind} · {i.account} · {i.owner}
               </div>
             </div>
-            <div className="text-[13px] font-bold tnum" style={{ color: '#34D399' }}>
+            <div className="text-[13px] font-bold tnum" style={{ color: 'var(--text-pos)' }}>
               +{formatAmount(i.amount, i.currency)}
             </div>
           </div>

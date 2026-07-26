@@ -122,7 +122,7 @@ export function EditGoal() {
         className="mt-2 rounded-[14px] p-3 text-[11.5px]"
         style={{
           background: 'var(--surface-2)',
-          color: newTotal === 100 ? '#34D399' : '#F59E0B',
+          color: newTotal === 100 ? 'var(--text-pos)' : '#F59E0B',
         }}
       >
         Goal weights would total <b className="tnum">{newTotal}%</b>{' '}
@@ -148,7 +148,7 @@ export function EditGoal() {
       <button
         onClick={handleDelete}
         className="mt-3 flex h-14 w-full items-center justify-center rounded-full border text-[15px] font-bold"
-        style={{ borderColor: '#F87171', color: '#F87171', background: 'transparent' }}
+        style={{ borderColor: '#F87171', color: 'var(--text-neg)', background: 'transparent' }}
       >
         Delete goal
       </button>

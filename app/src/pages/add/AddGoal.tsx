@@ -95,7 +95,7 @@ export function AddGoal() {
         className="mt-2 rounded-[14px] p-3 text-[11.5px]"
         style={{
           background: 'var(--surface-2)',
-          color: newTotal === 100 ? '#34D399' : '#F59E0B',
+          color: newTotal === 100 ? 'var(--text-pos)' : '#F59E0B',
         }}
       >
         Goal weights would total <b className="tnum">{newTotal}%</b>{' '}

@@ -462,7 +462,7 @@ function SpendingCard({
           <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
             vs June
           </div>
-          <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: '#34D399' }}>
+          <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: 'var(--text-pos)' }}>
             ↓ {Math.abs(spendingHistory.vsLastMonthPercent)}%
           </div>
         </div>
@@ -470,7 +470,7 @@ function SpendingCard({
           <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
             vs Jul 2025
           </div>
-          <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: '#F87171' }}>
+          <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: 'var(--text-neg)' }}>
             ↑ {spendingHistory.vsLastYearPercent}%
           </div>
         </div>
@@ -603,7 +603,7 @@ function RecentTransactionsCard({ txns, className = 'mt-4' }: { txns: Transactio
                 {t.account} · <span style={{ color: 'var(--accent-link)' }}>{t.source}</span>
               </div>
             </div>
-            <div className="text-[13px] font-semibold tnum" style={{ color: t.amount > 0 ? '#34D399' : '#F87171' }}>
+            <div className="text-[13px] font-semibold tnum" style={{ color: t.amount > 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}>
               {t.amount > 0 ? '+' : ''}
               {formatAmount(t.amount, t.currency)}
             </div>
@@ -630,7 +630,7 @@ function CreditCardPanel({ card, txns, className = 'mt-4' }: { card: Account; tx
         </div>
         <div
           className="shrink-0 truncate font-bold tnum"
-          style={{ color: '#F87171', fontSize: 'clamp(13px, 10px + 2cqw, 15px)' }}
+          style={{ color: 'var(--text-neg)', fontSize: 'clamp(13px, 10px + 2cqw, 15px)' }}
         >
           {formatAmount(cardBalance, card.currency)}
         </div>
@@ -706,10 +706,10 @@ function PortfolioLinkCard({
           </div>
         </div>
         <div className="text-right">
-          <div className="text-[13px] font-bold tnum" style={{ color: '#34D399' }}>
+          <div className="text-[13px] font-bold tnum" style={{ color: 'var(--text-pos)' }}>
             +{formatAmount(gainIdr, 'IDR')}
           </div>
-          <div className="text-[10.5px] tnum" style={{ color: '#34D399' }}>
+          <div className="text-[10.5px] tnum" style={{ color: 'var(--text-pos)' }}>
             ↑ {gainPercent.toFixed(1)}%
           </div>
         </div>

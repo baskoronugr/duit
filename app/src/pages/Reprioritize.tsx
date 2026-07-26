@@ -38,15 +38,15 @@ export function Reprioritize() {
         </div>
 
         <div className="mt-3.5 flex flex-col gap-2.5 rounded-[18px] p-3.5" style={{ background: 'var(--surface-2)' }}>
-          <WeightRow label="Trip Jepang" from={50} to={55} fromColor="#3A3A44" barColor="linear-gradient(90deg,#B44CF6,#7C3AED)" arrowColor="#34D399" />
+          <WeightRow label="Trip Jepang" from={50} to={55} fromColor="#3A3A44" barColor="linear-gradient(90deg,#B44CF6,#7C3AED)" arrowColor="var(--text-pos)" />
           <WeightRow label="Dana Darurat" value={30} barColor="#F6CE45" />
-          <WeightRow label="DP Rumah" from={20} to={15} fromColor="#2DD4BF" reduceBadge arrowColor="#F87171" />
+          <WeightRow label="DP Rumah" from={20} to={15} fromColor="#2DD4BF" reduceBadge arrowColor="var(--text-neg)" />
           <div
             className="flex justify-between pt-2.5 text-[10.5px]"
             style={{ borderTop: '1px solid var(--border)', color: 'var(--text-3)' }}
           >
             <div>weights still total</div>
-            <div className="font-extrabold tnum" style={{ color: '#34D399' }}>
+            <div className="font-extrabold tnum" style={{ color: 'var(--text-pos)' }}>
               100%
             </div>
           </div>

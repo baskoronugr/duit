@@ -113,7 +113,7 @@ export function EditTransaction() {
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           className="mt-1.5 w-full bg-transparent text-center text-[40px] font-extrabold tracking-[-1px] tnum outline-none"
-          style={{ color: type === 'income' ? '#34D399' : 'var(--text)' }}
+          style={{ color: type === 'income' ? 'var(--text-pos)' : 'var(--text)' }}
         />
         {parsed !== null && (
           <div className="text-[12px] tnum" style={{ color: 'var(--text-3)' }}>
@@ -194,7 +194,7 @@ export function EditTransaction() {
       />
 
       {transferInvalid && (
-        <div className="mt-3 text-center text-[12px]" style={{ color: '#F87171' }}>
+        <div className="mt-3 text-center text-[12px]" style={{ color: 'var(--text-neg)' }}>
           Pick a destination account different from the source account.
         </div>
       )}
@@ -204,7 +204,7 @@ export function EditTransaction() {
       <button
         onClick={handleDelete}
         className="mt-3 flex h-14 w-full items-center justify-center rounded-full border text-[15px] font-bold"
-        style={{ borderColor: '#F87171', color: '#F87171', background: 'transparent' }}
+        style={{ borderColor: '#F87171', color: 'var(--text-neg)', background: 'transparent' }}
       >
         Delete transaction
       </button>

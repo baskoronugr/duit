@@ -118,7 +118,7 @@ export function Summary() {
       <SectionTitle>Net worth</SectionTitle>
       <Surface className="mt-2">
         <div className="text-[28px] font-extrabold tracking-[-0.5px] tnum">{formatAmount(nwValue, 'IDR')}</div>
-        <div className="mt-1 flex items-center gap-1.5 text-[11.5px]" style={{ color: '#34D399' }}>
+        <div className="mt-1 flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-pos)' }}>
           <TrendingUp size={13} strokeWidth={2.2} /> +{netWorthMeta.changePercent}% vs June
         </div>
         {/* asset vs liability bar */}
@@ -153,8 +153,8 @@ export function Summary() {
       {/* This month cash flow */}
       <SectionTitle>This month</SectionTitle>
       <div className="mt-2 flex gap-2.5">
-        <StatTile label="Income" value={formatAmount(incomeValue, 'IDR')} color="#34D399" />
-        <StatTile label="Spending" value={formatAmount(spend.spent, 'IDR')} color="#F87171" />
+        <StatTile label="Income" value={formatAmount(incomeValue, 'IDR')} color="var(--text-pos)" />
+        <StatTile label="Spending" value={formatAmount(spend.spent, 'IDR')} color="var(--text-neg)" />
         <StatTile label="Saved" value={formatAmount(savingsThisMonth, 'IDR')} color="var(--accent-link)" />
       </div>
       <Surface className="mt-2.5 flex items-center gap-3">
@@ -170,7 +170,7 @@ export function Summary() {
             income − spending this month
           </div>
         </div>
-        <div className="text-[15px] font-extrabold tnum" style={{ color: netCashFlow >= 0 ? '#34D399' : '#F87171' }}>
+        <div className="text-[15px] font-extrabold tnum" style={{ color: netCashFlow >= 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}>
           {netCashFlow >= 0 ? '+' : ''}
           {formatAmount(netCashFlow, 'IDR')}
         </div>
@@ -181,7 +181,7 @@ export function Summary() {
       <Surface className="mt-2 !px-[18px] !py-1">
         <BreakdownRow icon={Wallet} color="#34D399" label="Cash & accounts" sub={`${accountsCount} accounts`} value={formatAmount(cashValue, 'IDR')} />
         <BreakdownRow icon={TrendingUp} color="#F6A93B" label="Investments" sub={`+${formatAmount(port.gainIdr, 'IDR')} (${port.gainPercent.toFixed(1)}%)`} value={formatAmount(port.currentValueIdr, 'IDR')} />
-        <BreakdownRow icon={CreditCard} color="#F87171" label="Credit card debt" sub={`due ${nextDue}`} value={`−${formatAmount(liabilities, 'IDR')}`} valueColor="#F87171" last />
+        <BreakdownRow icon={CreditCard} color="#F87171" label="Credit card debt" sub={`due ${nextDue}`} value={`−${formatAmount(liabilities, 'IDR')}`} valueColor="var(--text-neg)" last />
       </Surface>
 
       {/* Budget adherence */}
@@ -200,11 +200,12 @@ export function Summary() {
           {derivedBudgets.slice(0, 4).map((c) => {
             const pct = c.budget > 0 ? Math.round((c.spent / c.budget) * 100) : 0
             const col = pct >= 100 ? '#F87171' : pct >= 80 ? '#F59E0B' : '#34D399'
+            const textCol = pct >= 100 ? 'var(--text-neg)' : pct >= 80 ? '#F59E0B' : 'var(--text-pos)'
             return (
               <div key={c.id} className="flex items-center gap-2 text-[11.5px]">
                 <div className="w-[70px] shrink-0" style={{ color: 'var(--text-2)' }}>{c.name}</div>
                 <div className="flex-1"><ProgressBar percent={pct} color={col} height={5} /></div>
-                <div className="w-9 text-right font-bold tnum" style={{ color: col }}>{pct}%</div>
+                <div className="w-9 text-right font-bold tnum" style={{ color: textCol }}>{pct}%</div>
               </div>
             )
           })}

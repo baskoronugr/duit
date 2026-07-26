@@ -116,7 +116,7 @@ export function Transactions() {
             <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
               Spent in July
             </div>
-            <div className="mt-1 text-[15px] font-extrabold tnum" style={{ color: '#F87171' }}>
+            <div className="mt-1 text-[15px] font-extrabold tnum" style={{ color: 'var(--text-neg)' }}>
               {formatAmount(-totals.spent, 'IDR')}
             </div>
           </Surface>
@@ -124,7 +124,7 @@ export function Transactions() {
             <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
               Received
             </div>
-            <div className="mt-1 text-[15px] font-extrabold tnum" style={{ color: '#34D399' }}>
+            <div className="mt-1 text-[15px] font-extrabold tnum" style={{ color: 'var(--text-pos)' }}>
               +{formatAmount(totals.income, 'IDR')}
             </div>
           </Surface>
@@ -167,7 +167,7 @@ export function Transactions() {
                   </div>
                   <div
                     className="text-[13px] font-semibold tnum"
-                    style={{ color: t.amount > 0 ? '#34D399' : t.type === 'transfer' ? 'var(--text-2)' : '#F87171' }}
+                    style={{ color: t.amount > 0 ? 'var(--text-pos)' : t.type === 'transfer' ? 'var(--text-2)' : 'var(--text-neg)' }}
                   >
                     {t.amount > 0 ? '+' : ''}
                     {formatAmount(t.amount, t.currency)}
@@ -573,7 +573,7 @@ function DesktopTransactions({
         ) : (
           <div className="ml-auto text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
             sum of filtered{' '}
-            <b style={{ color: sum < 0 ? '#F87171' : sum > 0 ? '#34D399' : 'var(--text-2)' }}>
+            <b style={{ color: sum < 0 ? 'var(--text-neg)' : sum > 0 ? 'var(--text-pos)' : 'var(--text-2)' }}>
               {sum >= 0 ? '+' : ''}
               {formatAmount(sum, 'IDR')}
             </b>
@@ -607,7 +607,7 @@ function DesktopTransactions({
         {pageResult.rows.map((t, i) => {
           const checked = selected.has(t.id)
           const chip = ownerChipLabel(t)
-          const amountColor = t.type === 'transfer' ? 'var(--text-2)' : t.amount > 0 ? '#34D399' : '#F87171'
+          const amountColor = t.type === 'transfer' ? 'var(--text-2)' : t.amount > 0 ? 'var(--text-pos)' : 'var(--text-neg)'
           return (
             <div
               key={t.id}

@@ -204,7 +204,7 @@ export function EditAccount() {
       <button
         onClick={handleDelete}
         className="mt-3 flex h-14 w-full items-center justify-center rounded-full border text-[15px] font-bold"
-        style={{ borderColor: '#F87171', color: '#F87171', background: 'transparent' }}
+        style={{ borderColor: '#F87171', color: 'var(--text-neg)', background: 'transparent' }}
       >
         Delete account
       </button>

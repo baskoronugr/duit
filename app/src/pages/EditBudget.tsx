@@ -109,7 +109,7 @@ export function EditBudget() {
       />
       <div
         className="mt-2 rounded-[14px] p-3 text-[11.5px]"
-        style={{ background: 'var(--surface-2)', color: newTotal === 100 ? '#34D399' : '#F59E0B' }}
+        style={{ background: 'var(--surface-2)', color: newTotal === 100 ? 'var(--text-pos)' : '#F59E0B' }}
       >
         Category weights would total <b className="tnum">{newTotal}%</b>{' '}
         {newTotal === 100 ? '— balanced' : '— adjust others to reach 100%'}
@@ -120,7 +120,7 @@ export function EditBudget() {
       <button
         onClick={handleDelete}
         className="mt-3 flex h-14 w-full items-center justify-center rounded-full border text-[15px] font-bold"
-        style={{ borderColor: '#F87171', color: '#F87171', background: 'transparent' }}
+        style={{ borderColor: '#F87171', color: 'var(--text-neg)', background: 'transparent' }}
       >
         Delete budget
       </button>

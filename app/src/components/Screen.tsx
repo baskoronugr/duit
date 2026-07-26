@@ -35,7 +35,7 @@ export function Surface({
   return (
     <div
       className={`rounded-[24px] border ${padded ? 'p-[18px]' : ''} ${className}`}
-      style={{ background: 'var(--surface)', borderColor: 'var(--border)', ...style }}
+      style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow-card)', ...style }}
       onClick={onClick}
     >
       {children}

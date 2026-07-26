@@ -156,7 +156,7 @@ export function Investments() {
                       )}
                       {formatAmount(Math.round(valueIdr), 'IDR')}
                     </div>
-                    <div className="text-[10px] tnum" style={{ color: gainPercent >= 0 ? '#34D399' : '#F87171' }}>
+                    <div className="text-[10px] tnum" style={{ color: gainPercent >= 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}>
                       {gainPercent >= 0 ? '+' : ''}
                       {gainPercent.toFixed(1).replace('.', ',')}%
                     </div>

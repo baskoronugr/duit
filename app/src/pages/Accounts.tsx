@@ -169,7 +169,7 @@ export function Accounts() {
                 </div>
                 <div
                   className="truncate font-extrabold tnum"
-                  style={{ color: '#F87171', fontSize: 'clamp(13px, 10px + 2.5cqw, 15px)' }}
+                  style={{ color: 'var(--text-neg)', fontSize: 'clamp(13px, 10px + 2.5cqw, 15px)' }}
                 >
                   {formatAmount(Math.abs(cardBalance), 'IDR')}
                 </div>
