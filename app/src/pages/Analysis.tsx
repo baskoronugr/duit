@@ -47,15 +47,17 @@ function shortMonthLabel(monthKey: string): string {
   return MONTH_LABELS[m - 1] ?? monthKey
 }
 
-/** Delta colouring by direction of *spend*: an increase is red, a decrease is green, flat/no-prior-period is `--text-3`. */
-function deltaColor(deltaPct: number | null): string {
+/** Delta colouring by direction of *spend*: an increase is red, a decrease is green, flat/no-prior-period is `--text-3`, a brand-new category uses the link accent. */
+function deltaColor(deltaPct: number | null | 'new'): string {
   if (deltaPct === null || deltaPct === 0) return 'var(--text-3)'
+  if (deltaPct === 'new') return 'var(--accent-link)'
   return deltaPct > 0 ? SPEND_COLOR : INCOME_COLOR
 }
 
-/** No prior period to compare against renders as `—`, never `0%`. */
-function deltaLabel(deltaPct: number | null): string {
+/** No prior period to compare against renders as `—`, never `0%`; a prior period with zero spend in this category renders as `new`. */
+function deltaLabel(deltaPct: number | null | 'new'): string {
   if (deltaPct === null) return '—'
+  if (deltaPct === 'new') return 'new'
   if (deltaPct === 0) return '0%'
   return `${deltaPct > 0 ? '↑' : '↓'} ${Math.abs(deltaPct).toFixed(0)}%`
 }
@@ -121,6 +123,7 @@ export function Analysis() {
   const now = new Date()
   const year = now.getFullYear()
   const month0 = now.getMonth()
+  const currentMonthLabel = `${MONTH_LABELS[month0]} ${year}`
 
   const ownedAccounts = owner === 'All' ? accounts : accounts.filter((a) => a.owner === owner)
   const ownedHoldings = owner === 'All' ? holdings : holdings.filter((h) => h.owner === owner)
@@ -148,8 +151,18 @@ export function Analysis() {
   const nwTrend = netWorthTrend(snapshots)
   const latestSnapshot = nwTrend[nwTrend.length - 1]
 
-  // Section 4: Bas vs Tere (unfiltered — comparison of both people)
-  const comparison = ownerComparison(accounts, holdings, txns, fx, cryptoUsd, year, month0)
+  // Section 4: Bas vs Tere — spend follows the selected bucket (ledger-derived, same as Section 1);
+  // net worth stays point-in-time regardless (current balances/live prices, like Portfolio).
+  const nowISO = now.toISOString().slice(0, 10)
+  const comparison = ownerComparison(
+    accounts,
+    holdings,
+    txns,
+    fx,
+    cryptoUsd,
+    activeBucket?.startISO ?? nowISO,
+    activeBucket?.endISO ?? nowISO
+  )
   const findOwner = (o: string) => comparison.find((c) => c.owner === o)
 
   function handleExportCsv() {
@@ -166,8 +179,10 @@ export function Analysis() {
   }
 
   function handleSeeTxns() {
-    if (!dive) return
-    navigate(`/transactions?category=${encodeURIComponent(dive.name)}`)
+    if (!dive || !activeBucket) return
+    navigate(
+      `/transactions?category=${encodeURIComponent(dive.name)}&from=${activeBucket.startISO}&to=${activeBucket.endISO}`
+    )
   }
 
   function handleAdjustBudget() {
@@ -326,6 +341,9 @@ export function Analysis() {
 
       {/* Section 2: budget performance */}
       <SectionTitle>Budget performance</SectionTitle>
+      <div className="mt-1 text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+        Budgets are tracked monthly — this always shows {currentMonthLabel}, regardless of the period selected above.
+      </div>
       <Surface className="mt-2">
         {budgetPerf.length === 0 && (
           <div className="py-3 text-center text-[11.5px]" style={{ color: 'var(--text-3)' }}>
@@ -363,6 +381,9 @@ export function Analysis() {
       <SectionTitle>
         <span id="portfolio">Portfolio &amp; growth</span>
       </SectionTitle>
+      <div className="mt-1 text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+        Portfolio value is live and point-in-time — it always reflects current holdings, not the period selected above.
+      </div>
       <Surface className="mt-2 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
         <DonutChart
           slices={allocation.map((a) => ({ label: a.assetClass, value: a.valueIdr, color: assetColor(a.assetClass) }))}
@@ -439,7 +460,7 @@ export function Analysis() {
         <span id="networth">Bas vs Tere</span>
       </SectionTitle>
       <Surface className="mt-2">
-        <div className="text-[12.5px] font-bold">This month spending</div>
+        <div className="text-[12.5px] font-bold">Spending · {subtitleRangeLabel}</div>
         <div className="mt-3">
           <BarChart
             height={130}
@@ -461,6 +482,9 @@ export function Analysis() {
 
       <Surface className="mt-2.5">
         <div className="text-[12.5px] font-bold">Net worth</div>
+        <div className="mt-0.5 text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+          Reflects current balances and live prices — not the period selected above.
+        </div>
         <div className="mt-3">
           <BarChart
             height={130}

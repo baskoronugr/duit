@@ -10,12 +10,14 @@ import {
   matchesOwnerFilter,
   matchesShared,
   matchesMonth,
+  matchesDateRange,
   applyTransactionFilters,
   filteredSum,
   paginate,
   distinctMonths,
   countForOwner,
   countForOwnerInMonth,
+  countForOwnerInDateRange,
   ownerChipLabel,
   selectionState,
   transactionsToCsv,
@@ -163,6 +165,18 @@ describe('matchesMonth', () => {
   })
 })
 
+describe('matchesDateRange', () => {
+  it('is inclusive of both the from and to boundary dates', () => {
+    expect(matchesDateRange(txn({ date: '2026-06-20' }), '2026-06-20', '2026-06-26')).toBe(true)
+    expect(matchesDateRange(txn({ date: '2026-06-26' }), '2026-06-20', '2026-06-26')).toBe(true)
+  })
+
+  it('excludes dates outside the range on either side', () => {
+    expect(matchesDateRange(txn({ date: '2026-06-19' }), '2026-06-20', '2026-06-26')).toBe(false)
+    expect(matchesDateRange(txn({ date: '2026-06-27' }), '2026-06-20', '2026-06-26')).toBe(false)
+  })
+})
+
 describe('applyTransactionFilters', () => {
   const txns: Transaction[] = [
     txn({ id: 't1', merchant: 'Superindo', date: '2026-07-18', category: 'Groceries', accountId: 'bca-utama', owner: 'Bas', amount: -187_500 }),
@@ -205,6 +219,27 @@ describe('applyTransactionFilters', () => {
 
   it('returns an empty array when nothing matches', () => {
     const result = applyTransactionFilters(txns, baseFilters({ category: 'Health' }))
+    expect(result).toEqual([])
+  })
+
+  it('an explicit dateRange supersedes year/month0, inclusive at both ends', () => {
+    // t4 (2026-06-30) falls outside the base filters' July month, but is inside this range;
+    // t3 (2026-07-16) and t5 (2026-07-15) sit exactly on/near the range's boundary.
+    const result = applyTransactionFilters(txns, baseFilters({ dateRange: { from: '2026-06-30', to: '2026-07-16' } }))
+    expect(result.map((t) => t.id).sort()).toEqual(['t3', 't4', 't5'])
+  })
+
+  it('composes the dateRange filter with category', () => {
+    const result = applyTransactionFilters(
+      txns,
+      baseFilters({ dateRange: { from: '2026-07-15', to: '2026-07-18' }, category: 'Dining' }),
+    )
+    // Both Dining rows fall in range (t1/Groceries and t4/out-of-range are excluded either way).
+    expect(result.map((t) => t.id)).toEqual(['t2', 't5'])
+  })
+
+  it('returns an empty array when the dateRange contains no transactions', () => {
+    const result = applyTransactionFilters(txns, baseFilters({ dateRange: { from: '2026-01-01', to: '2026-01-31' } }))
     expect(result).toEqual([])
   })
 })
@@ -308,6 +343,12 @@ describe('countForOwner / countForOwnerInMonth', () => {
   it('counts only transactions matching the owner filter within the given month', () => {
     expect(countForOwnerInMonth(txns, 'All', 2026, 6)).toBe(3) // t1, t2, t4
     expect(countForOwnerInMonth(txns, 'Bas', 2026, 6)).toBe(2) // t1, t4 (shared)
+  })
+
+  it('counts only transactions matching the owner filter within the given inclusive date range', () => {
+    expect(countForOwnerInDateRange(txns, 'All', '2026-06-01', '2026-07-01')).toBe(2) // t3, t4
+    expect(countForOwnerInDateRange(txns, 'Bas', '2026-06-01', '2026-07-01')).toBe(2) // t3, t4 (shared)
+    expect(countForOwnerInDateRange(txns, 'Tere', '2026-06-01', '2026-07-01')).toBe(1) // t4 (shared)
   })
 })
 

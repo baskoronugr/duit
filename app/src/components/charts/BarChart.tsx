@@ -54,7 +54,10 @@ export function BarChart({ data, height = 160 }: { data: BarGroup[]; height?: nu
               onKeyDown={
                 g.onClick
                   ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') g.onClick!()
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        g.onClick!()
+                      }
                     }
                   : undefined
               }

@@ -20,6 +20,7 @@ import {
   distinctMonths,
   countForOwner,
   countForOwnerInMonth,
+  countForOwnerInDateRange,
   ownerChipLabel,
   selectionState,
   transactionsToCsv,
@@ -27,6 +28,7 @@ import {
   type TypeFilterValue,
   type OwnerFilterValue,
   type SelectionState,
+  type DateRangeFilter,
 } from '../data/transactionsTable'
 
 const chips = ['July', 'Category', 'Account', 'Type']
@@ -193,6 +195,17 @@ function monthYearLabel(year: number, month0: number): string {
   return new Date(year, month0, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 }
 
+/** Human label for an explicit `from`/`to` date-range filter, e.g. "20 Jun – 26 Jun 2026" or "1 Jul 2026" for a single day. */
+function dateRangeLabel({ from, to }: DateRangeFilter): string {
+  const fromD = new Date(from)
+  const toD = new Date(to)
+  if (from === to) return fromD.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+  const sameYear = fromD.getFullYear() === toD.getFullYear()
+  const fromLabel = fromD.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: sameYear ? undefined : 'numeric' })
+  const toLabel = toD.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+  return `${fromLabel} – ${toLabel}`
+}
+
 /** Small windowed page-number list around `current` (max 5 buttons) — presentational only. */
 function pageWindow(current: number, count: number): number[] {
   const span = Math.min(5, count)
@@ -282,11 +295,17 @@ function DesktopTransactions({
   const [year, setYear] = useState(now.getFullYear())
   const [month0, setMonth0] = useState(now.getMonth())
   const [type, setType] = useState<TypeFilterValue>('All')
-  // Reads `?category=` once on mount — lets Analysis's category deep-dive ("See N txns") land
-  // here pre-filtered without duplicating this table's filter logic (see task-4-brief.md).
+  // Reads `?category=` (and `?from=`/`?to=`) once on mount — lets Analysis's category deep-dive
+  // ("See N txns") land here pre-filtered to the exact bucket period it was computed over,
+  // without duplicating this table's filter logic (see task-4-brief.md).
   const [category, setCategory] = useState(() => {
     const fromQuery = searchParams.get('category')
     return fromQuery && CATEGORIES.some((c) => c.name === fromQuery) ? fromQuery : 'All'
+  })
+  const [dateRange, setDateRange] = useState<DateRangeFilter | null>(() => {
+    const from = searchParams.get('from')
+    const to = searchParams.get('to')
+    return from && to ? { from, to } : null
   })
   const [accountId, setAccountId] = useState('All')
   const [owner, setOwner] = useState<OwnerFilterValue>('All')
@@ -301,11 +320,11 @@ function DesktopTransactions({
     return hasCurrent ? opts : [{ year: now.getFullYear(), month0: now.getMonth() }, ...opts]
   }, [txns, now])
 
-  const filters: TransactionsTableFilters = { year, month0, type, category, accountId, owner, sharedOnly, search }
+  const filters: TransactionsTableFilters = { year, month0, type, category, accountId, owner, sharedOnly, search, dateRange }
   const filteredRows = useMemo(
     () => applyTransactionFilters(txns, filters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [txns, year, month0, type, category, accountId, owner, sharedOnly, search],
+    [txns, year, month0, type, category, accountId, owner, sharedOnly, search, dateRange],
   )
   const sum = useMemo(() => filteredSum(filteredRows, fx), [filteredRows, fx])
   const pageResult = useMemo(() => paginate(filteredRows, page), [filteredRows, page])
@@ -313,10 +332,13 @@ function DesktopTransactions({
   useEffect(() => {
     setPage(1)
     setSelected(new Set())
-  }, [year, month0, type, category, accountId, owner, sharedOnly, search])
+  }, [year, month0, type, category, accountId, owner, sharedOnly, search, dateRange])
 
   const totalRecords = countForOwner(txns, owner)
-  const monthRecords = countForOwnerInMonth(txns, owner, year, month0)
+  const monthRecords = dateRange
+    ? countForOwnerInDateRange(txns, owner, dateRange.from, dateRange.to)
+    : countForOwnerInMonth(txns, owner, year, month0)
+  const periodLabel = dateRange ? dateRangeLabel(dateRange) : monthYearLabel(year, month0)
 
   const visibleIds = pageResult.rows.map((t) => t.id)
   const selState = selectionState(visibleIds, selected)
@@ -393,7 +415,7 @@ function DesktopTransactions({
         <div>
           <div className="text-[24px] font-extrabold tracking-[-0.4px]">Transactions</div>
           <div className="mt-0.5 text-[12px] tnum" style={{ color: 'var(--text-3)' }}>
-            {totalRecords} records · showing {monthRecords} in {monthYearLabel(year, month0)}
+            {totalRecords} records · showing {monthRecords} in {periodLabel}
           </div>
         </div>
         <div className="flex items-center gap-2.5">
@@ -422,16 +444,28 @@ function DesktopTransactions({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <FilterSelect
-          value={`${year}-${month0}`}
-          onChange={(v) => {
-            const [y, m] = v.split('-').map(Number)
-            setYear(y)
-            setMonth0(m)
-          }}
-          options={monthOptions.map((o) => ({ value: `${o.year}-${o.month0}`, label: monthYearLabel(o.year, o.month0) }))}
-          active
-        />
+        {dateRange ? (
+          <div
+            className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11.5px] font-semibold"
+            style={{ background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6', color: 'var(--text)' }}
+          >
+            {dateRangeLabel(dateRange)}
+            <button onClick={() => setDateRange(null)} aria-label="Clear date range filter">
+              <X size={12} strokeWidth={2.4} />
+            </button>
+          </div>
+        ) : (
+          <FilterSelect
+            value={`${year}-${month0}`}
+            onChange={(v) => {
+              const [y, m] = v.split('-').map(Number)
+              setYear(y)
+              setMonth0(m)
+            }}
+            options={monthOptions.map((o) => ({ value: `${o.year}-${o.month0}`, label: monthYearLabel(o.year, o.month0) }))}
+            active
+          />
+        )}
         <FilterSelect
           value={type}
           onChange={setType}

@@ -11,6 +11,13 @@ import { canonicalCategory } from './categories'
 export type TypeFilterValue = 'All' | Transaction['type']
 export type OwnerFilterValue = 'All' | 'Bas' | 'Tere'
 
+export interface DateRangeFilter {
+  /** Inclusive, 'YYYY-MM-DD'. */
+  from: string
+  /** Inclusive, 'YYYY-MM-DD'. */
+  to: string
+}
+
 export interface TransactionsTableFilters {
   year: number
   month0: number
@@ -22,6 +29,12 @@ export interface TransactionsTableFilters {
   owner: OwnerFilterValue
   sharedOnly: boolean
   search: string
+  /**
+   * When set, supersedes `year`/`month0` — an explicit inclusive date range (e.g. from an
+   * Analysis deep-dive's "See N txns", which computed its count over a specific bucket period,
+   * not necessarily the current calendar month).
+   */
+  dateRange?: DateRangeFilter | null
 }
 
 export const PAGE_SIZE = 25
@@ -82,11 +95,19 @@ export function matchesMonth(t: Transaction, year: number, month0: number): bool
   return inMonth(t.date, year, month0)
 }
 
-/** Applies every composable filter, then sorts the result by date descending (newest first). */
+/** Inclusive plain-date-string comparison against `[from, to]` — mirrors the bucket ranges emitted by `data/analysis.ts`'s `spendingBuckets`. */
+export function matchesDateRange(t: Transaction, from: string, to: string): boolean {
+  const day = t.date.slice(0, 10)
+  return day >= from && day <= to
+}
+
+/** Applies every composable filter, then sorts the result by date descending (newest first). An explicit `dateRange` supersedes `year`/`month0`. */
 export function applyTransactionFilters(txns: Transaction[], filters: TransactionsTableFilters): Transaction[] {
   const filtered = txns.filter(
     (t) =>
-      matchesMonth(t, filters.year, filters.month0) &&
+      (filters.dateRange
+        ? matchesDateRange(t, filters.dateRange.from, filters.dateRange.to)
+        : matchesMonth(t, filters.year, filters.month0)) &&
       matchesType(t, filters.type) &&
       matchesCategory(t, filters.category) &&
       matchesAccount(t, filters.accountId) &&
@@ -156,6 +177,11 @@ export function countForOwner(txns: Transaction[], owner: OwnerFilterValue): num
 /** Transactions matching the owner filter that also fall within the given month. */
 export function countForOwnerInMonth(txns: Transaction[], owner: OwnerFilterValue, year: number, month0: number): number {
   return txns.filter((t) => matchesOwner(t, owner) && inMonth(t.date, year, month0)).length
+}
+
+/** Transactions matching the owner filter that also fall within the given inclusive date range. */
+export function countForOwnerInDateRange(txns: Transaction[], owner: OwnerFilterValue, from: string, to: string): number {
+  return txns.filter((t) => matchesOwner(t, owner) && matchesDateRange(t, from, to)).length
 }
 
 export type OwnerChip = 'B' | 'T' | 'B+T'

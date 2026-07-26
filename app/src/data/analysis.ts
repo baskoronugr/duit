@@ -208,21 +208,29 @@ export function categoryBreakdown(txns: Transaction[], fx: FxToIdr, year: number
 }
 
 export interface CategorySliceWithDelta extends CategorySlice {
-  /** % change vs the previous period; null when there's nothing to compare against — no prior
-   *  bucket, or the prior period had zero spend in this category (division by zero isn't a
-   *  meaningful percentage). */
-  deltaPct: number | null
+  /**
+   * % change vs the previous period. Three distinct states:
+   * - `null` — there's genuinely no prior bucket to compare against (this is the first/oldest
+   *   bucket in the range).
+   * - `'new'` — a prior bucket exists, but this category had zero spend in it while the current
+   *   period has spend: a real signal (a brand-new category), not "no data".
+   * - `number` — the prior bucket had spend in this category; the usual %-change.
+   */
+  deltaPct: number | null | 'new'
 }
 
-function periodDeltaPct(current: number, previous: number | undefined): number | null {
-  if (previous === undefined || previous <= 0) return null
+/** `previous === undefined` means the prior bucket existed but had zero spend in this category (see call site). */
+function periodDeltaPct(current: number, previous: number | undefined): number | null | 'new' {
+  if (previous === undefined || previous <= 0) return current > 0 ? 'new' : null
   return ((current - previous) / previous) * 100
 }
 
 /**
  * `categoryBreakdownForRange` for `buckets[activeIndex]`, each row annotated with its
  * period-over-period % change vs `buckets[activeIndex - 1]`. `buckets[0]` (the first/oldest
- * bucket in the range) has no prior bucket, so every row's delta is null there.
+ * bucket in the range) has no prior bucket at all, so every row's delta is `null` there. When a
+ * prior bucket exists but simply had zero spend in a given category, that row's delta is `'new'`
+ * instead — distinct from "nothing to compare against".
  */
 export function categoryBreakdownWithDelta(
   txns: Transaction[],
@@ -253,7 +261,7 @@ export interface CategoryDeepDive {
   color: string
   amount: number
   share: number
-  deltaPct: number | null
+  deltaPct: number | null | 'new'
   /** Spend for this category over the up-to-6 buckets ending at (and including) the active one, oldest to newest. */
   sparkline: number[]
   merchants: MerchantStat[]
@@ -391,7 +399,7 @@ export function categoriesToCsv(categories: CategorySliceWithDelta[]): string {
     c.name,
     String(Math.round(c.amount)),
     c.share.toFixed(1),
-    c.deltaPct === null ? '' : c.deltaPct.toFixed(1),
+    c.deltaPct === null ? '' : c.deltaPct === 'new' ? 'New' : c.deltaPct.toFixed(1),
   ])
   return [CATEGORY_CSV_HEADERS, ...rows].map((row) => row.map(csvField).join(',')).join('\r\n')
 }
@@ -550,19 +558,24 @@ export interface OwnerStat {
 
 const OWNERS: Array<'Bas' | 'Tere'> = ['Bas', 'Tere']
 
-/** Bas vs Tere this-month spend (shared expenses counted for both) + net worth split by owned accounts/holdings. */
+/**
+ * Bas vs Tere spend over `[startISO, endISO]` inclusive (shared expenses counted for both) — this
+ * half is ledger-derived and follows whatever period the caller passes (e.g. Analysis's selected
+ * bucket) — plus net worth split by owned accounts/holdings. Net worth is point-in-time (current
+ * balances/live prices, same as `portfolioAllocation`) and intentionally ignores the date range.
+ */
 export function ownerComparison(
   accounts: Account[],
   holdings: Holding[],
   txns: Transaction[],
   fx: FxToIdr,
   cryptoUsd: (coinId: string) => number | undefined,
-  year: number,
-  month0: number
+  startISO: string,
+  endISO: string
 ): OwnerStat[] {
   return OWNERS.map((owner) => {
     const ownerTxns = txns.filter((t) => t.owner === owner || t.shared)
-    const { spent } = monthTotals(ownerTxns, year, month0, fx)
+    const { spent } = rangeTotals(ownerTxns, startISO, endISO, fx)
     const netWorth = netWorthIdr(
       accounts.filter((a) => a.owner === owner),
       holdings.filter((h) => h.owner === owner),

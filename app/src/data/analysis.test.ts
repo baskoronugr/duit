@@ -255,8 +255,8 @@ describe('ownerComparison', () => {
     txn({ id: 'shared-exp', owner: 'Bas', accountId: 'bas-bank', amount: -300_000, date: '2026-07-07', shared: true }),
   ]
 
-  it("splits this-month spend per owner, counting shared expenses for both", () => {
-    const result = ownerComparison(accounts, holdings, txns, fx, cryptoUsd, 2026, 6)
+  it("splits spend over the given date range per owner, counting shared expenses for both", () => {
+    const result = ownerComparison(accounts, holdings, txns, fx, cryptoUsd, '2026-07-01', '2026-07-31')
     const bas = result.find((o) => o.owner === 'Bas')!
     const tere = result.find((o) => o.owner === 'Tere')!
     // Bas: 200,000 (own) + 300,000 (shared) = 500,000
@@ -265,8 +265,15 @@ describe('ownerComparison', () => {
     expect(tere.spent).toBe(400_000)
   })
 
-  it('splits net worth per owner using only that owner\'s accounts/holdings', () => {
-    const result = ownerComparison(accounts, holdings, txns, fx, cryptoUsd, 2026, 6)
+  it('excludes spend outside the given date range', () => {
+    const result = ownerComparison(accounts, holdings, txns, fx, cryptoUsd, '2026-07-01', '2026-07-05')
+    const bas = result.find((o) => o.owner === 'Bas')!
+    // Only bas-exp (2026-07-05) falls in range; shared-exp (2026-07-07) is excluded.
+    expect(bas.spent).toBe(200_000)
+  })
+
+  it('splits net worth per owner using only that owner\'s accounts/holdings, regardless of the date range', () => {
+    const result = ownerComparison(accounts, holdings, txns, fx, cryptoUsd, '2026-07-01', '2026-07-31')
     const bas = result.find((o) => o.owner === 'Bas')!
     const tere = result.find((o) => o.owner === 'Tere')!
     // Bas cash: 10,000,000 - 200,000 - 300,000 = 9,500,000; + gold 1,200,000 = 10,700,000
@@ -431,6 +438,56 @@ describe('spendingBuckets — yearly', () => {
   })
 })
 
+describe('spendingBuckets — weekly, crossing the year boundary', () => {
+  // 2026-01-02 is a Friday; its Monday-start week is 2025-12-29..2026-01-04, spanning Dec -> Jan.
+  const now = new Date('2026-01-02T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'dec-day', amount: -100_000, date: '2025-12-30', type: 'expense' }),
+    txn({ id: 'jan-day', amount: -50_000, date: '2026-01-01', type: 'expense' }),
+  ]
+
+  it('keys and labels the Dec 29 – Jan 4 week correctly across the rollover', () => {
+    const buckets = spendingBuckets(txns, fx, 'weekly', 2, now)
+    const current = buckets[buckets.length - 1]
+    expect(current.key).toBe('2025-12-29')
+    expect(current.startISO).toBe('2025-12-29')
+    expect(current.endISO).toBe('2026-01-02') // clipped to `now`
+    expect(current.label).toBe('29 Dec')
+    expect(current.rangeLabel).toBe('29 Dec – 04 Jan')
+  })
+
+  it('sums spend from both sides of the year boundary into the one bucket', () => {
+    const buckets = spendingBuckets(txns, fx, 'weekly', 2, now)
+    const current = buckets[buckets.length - 1]
+    expect(current.spent).toBe(150_000)
+  })
+})
+
+describe('spendingBuckets — monthly, crossing the year boundary', () => {
+  const now = new Date('2026-01-15T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'dec-exp', amount: -400_000, date: '2025-12-20', type: 'expense' }),
+    txn({ id: 'jan-exp', amount: -150_000, date: '2026-01-10', type: 'expense' }),
+  ]
+
+  it('keys and labels December 2025 and January 2026 correctly across the rollover', () => {
+    const buckets = spendingBuckets(txns, fx, 'monthly', 2, now)
+    const dec = buckets.find((b) => b.key === '2025-12')!
+    expect(dec.label).toBe('Dec')
+    expect(dec.rangeLabel).toBe('Dec 2025')
+    expect(dec.startISO).toBe('2025-12-01')
+    expect(dec.endISO).toBe('2025-12-31')
+    expect(dec.spent).toBe(400_000)
+
+    const jan = buckets.find((b) => b.key === '2026-01')!
+    expect(jan.label).toBe('Jan')
+    expect(jan.rangeLabel).toBe('Jan 2026')
+    expect(jan.startISO).toBe('2026-01-01')
+    expect(jan.endISO).toBe('2026-01-15') // clipped to `now`
+    expect(jan.spent).toBe(150_000)
+  })
+})
+
 describe('categoryBreakdownWithDelta', () => {
   const now = new Date('2026-07-25T10:00:00.000Z')
   const txns: Transaction[] = [
@@ -449,13 +506,14 @@ describe('categoryBreakdownWithDelta', () => {
     expect(groceries.deltaPct).toBeCloseTo(20, 6)
   })
 
-  it('returns a null delta when the previous period had zero spend in that category', () => {
+  it("renders 'new' — not null — when the prior bucket existed but had zero spend in this category", () => {
     const result = categoryBreakdownWithDelta(txns, fx, buckets, 1)
     const dining = result.find((c) => c.name === 'Dining')!
-    expect(dining.deltaPct).toBeNull()
+    // June (the prior bucket) existed but had no Dining spend at all; July has 300,000 — a real signal.
+    expect(dining.deltaPct).toBe('new')
   })
 
-  it('returns a null delta for every category in the first bucket of the range (no prior period)', () => {
+  it('returns a null delta for every category in the first bucket of the range (no prior period at all)', () => {
     const result = categoryBreakdownWithDelta(txns, fx, buckets, 0)
     expect(result.length).toBeGreaterThan(0)
     expect(result.every((c) => c.deltaPct === null)).toBe(true)
@@ -550,5 +608,11 @@ describe('categoriesToCsv', () => {
     expect(lines[0]).toBe('Category,Amount (IDR),Share %,Change %')
     expect(lines[1]).toBe('Groceries,1200000,60.0,20.0')
     expect(lines[2]).toBe('Dining,800000,40.0,')
+  })
+
+  it("renders 'New' for the 'new' delta sentinel", () => {
+    const rows: CategorySliceWithDelta[] = [{ name: 'Travel', color: '#F59E0B', amount: 500_000, share: 100, deltaPct: 'new' }]
+    const csv = categoriesToCsv(rows)
+    expect(csv.split('\r\n')[1]).toBe('Travel,500000,100.0,New')
   })
 })
