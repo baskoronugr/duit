@@ -18,6 +18,7 @@ import {
   filteredSum,
   paginate,
   distinctMonths,
+  monthYearLabel,
   countForOwner,
   countForOwnerInMonth,
   countForOwnerInDateRange,
@@ -197,10 +198,6 @@ export function Transactions() {
 
 function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
-}
-
-function monthYearLabel(year: number, month0: number): string {
-  return new Date(year, month0, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 }
 
 /** Human label for an explicit `from`/`to` date-range filter, e.g. "20 Jun – 26 Jun 2026" or "1 Jul 2026" for a single day. */

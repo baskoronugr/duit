@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronDown, Plus, ShoppingCart, Coffee, Car, Zap, Home, Heart, MoreHorizontal, Check } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -14,22 +14,8 @@ import {
   monthlySpending as computeMonthlySpending,
   liveInputs,
 } from '../data/aggregates'
+import { distinctMonths, monthYearLabel, type MonthOption } from '../data/transactionsTable'
 import { usePrices } from '../data/PricesContext'
-
-const MONTHS = ['Apr 2026', 'May 2026', 'Jun 2026', 'July', 'Aug 2026']
-
-/** Parses a month-switcher label ("Apr 2026") into a year/month0 pair. Labels
- *  without a year (e.g. "July", the current-month entry) resolve to today. */
-function labelToYearMonth0(label: string): { year: number; month0: number } {
-  const match = label.match(/^([A-Za-z]+)\s+(\d{4})$/)
-  if (!match) {
-    const now = new Date()
-    return { year: now.getFullYear(), month0: now.getMonth() }
-  }
-  const [, monthName, yearStr] = match
-  const parsed = new Date(`${monthName} 1, ${yearStr}`)
-  return { year: Number(yearStr), month0: parsed.getMonth() }
-}
 
 const iconMap: Record<string, LucideIcon> = {
   'shopping-cart': ShoppingCart,
@@ -54,10 +40,20 @@ export function Budgets() {
   usePrices() // subscribe so the page re-renders when live prices refresh
   const totalWeight = rawBudgetCategories.reduce((s, c) => s + c.weight, 0)
   const balanced = totalWeight === 100
-  const [month, setMonth] = useState('July')
+
+  const now = useMemo(() => new Date(), [])
+  // Derived from the ledger itself (same pattern as Transactions' month selector) so the
+  // switcher's label and the numbers below it always describe the same month — a hardcoded
+  // month list would let them contradict each other once real dates move past it.
+  const monthOptions = useMemo<MonthOption[]>(() => {
+    const opts = distinctMonths(txns)
+    const hasCurrent = opts.some((o) => o.year === now.getFullYear() && o.month0 === now.getMonth())
+    return hasCurrent ? opts : [{ year: now.getFullYear(), month0: now.getMonth() }, ...opts]
+  }, [txns, now])
+  const [year, setYear] = useState(now.getFullYear())
+  const [month0, setMonth0] = useState(now.getMonth())
   const [monthOpen, setMonthOpen] = useState(false)
 
-  const { year, month0 } = labelToYearMonth0(month)
   const { fx } = liveInputs()
   const budgetCategories = budgetsWithDerivedSpent(rawBudgetCategories, txns, fx, year, month0)
   const monthlySpending = computeMonthlySpending(txns, rawBudgetCategories, fx, year, month0)
@@ -74,27 +70,31 @@ export function Budgets() {
             className="flex items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-xs font-semibold"
             style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-2)' }}
           >
-            {month} <ChevronDown size={13} strokeWidth={2} />
+            {monthYearLabel(year, month0)} <ChevronDown size={13} strokeWidth={2} />
           </button>
           {monthOpen && (
             <div
               className="absolute right-0 top-full z-20 mt-2 w-40 overflow-hidden rounded-[16px] border"
               style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-dropdown)' }}
             >
-              {MONTHS.map((m) => (
-                <button
-                  key={m}
-                  onClick={() => {
-                    setMonth(m)
-                    setMonthOpen(false)
-                  }}
-                  className="flex w-full items-center justify-between px-4 py-2.5 text-left text-[12.5px]"
-                  style={{ color: m === month ? 'var(--text)' : 'var(--text-2)', fontWeight: m === month ? 700 : 400 }}
-                >
-                  {m}
-                  {m === month && <Check size={14} strokeWidth={2.4} color="var(--accent-link)" />}
-                </button>
-              ))}
+              {monthOptions.map((m) => {
+                const selected = m.year === year && m.month0 === month0
+                return (
+                  <button
+                    key={`${m.year}-${m.month0}`}
+                    onClick={() => {
+                      setYear(m.year)
+                      setMonth0(m.month0)
+                      setMonthOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-[12.5px]"
+                    style={{ color: selected ? 'var(--text)' : 'var(--text-2)', fontWeight: selected ? 700 : 400 }}
+                  >
+                    {monthYearLabel(m.year, m.month0)}
+                    {selected && <Check size={14} strokeWidth={2.4} color="var(--accent-link)" />}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>

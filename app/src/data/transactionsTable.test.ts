@@ -15,6 +15,7 @@ import {
   filteredSum,
   paginate,
   distinctMonths,
+  monthYearLabel,
   countForOwner,
   countForOwnerInMonth,
   countForOwnerInDateRange,
@@ -323,6 +324,21 @@ describe('distinctMonths', () => {
 
   it('returns an empty array for no transactions', () => {
     expect(distinctMonths([])).toEqual([])
+  })
+})
+
+describe('monthYearLabel', () => {
+  it('formats a year/month0 pair as "Month YYYY"', () => {
+    expect(monthYearLabel(2026, 6)).toBe('July 2026')
+    expect(monthYearLabel(2026, 0)).toBe('January 2026')
+    expect(monthYearLabel(2026, 11)).toBe('December 2026')
+  })
+
+  it('reflects a month past the end of any hardcoded month list — the label is always derived, never stale (C3)', () => {
+    // Regression for the frozen ['Apr 2026', ..., 'Aug 2026'] literal: any year/month0 the ledger
+    // actually contains must produce a real, matching label — September and beyond included.
+    expect(monthYearLabel(2026, 8)).toBe('September 2026')
+    expect(monthYearLabel(2027, 0)).toBe('January 2027')
   })
 })
 

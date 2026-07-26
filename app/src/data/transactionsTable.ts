@@ -156,6 +156,13 @@ export interface MonthOption {
   month0: number
 }
 
+/** Human label for a year/month0 pair, e.g. "July 2026" — the single month-label formatter shared
+ *  by every month switcher (Transactions, Budgets) so the displayed label and the underlying
+ *  year/month0 driving the numbers can never drift apart. */
+export function monthYearLabel(year: number, month0: number): string {
+  return new Date(year, month0, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+}
+
 /** Distinct year/month pairs present in `txns`, most recent first — drives the month selector's options. */
 export function distinctMonths(txns: Transaction[]): MonthOption[] {
   const seen = new Map<string, MonthOption>()
