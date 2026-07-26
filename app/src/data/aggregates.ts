@@ -254,7 +254,7 @@ export function monthlySpending(
 }
 
 export interface EnvelopePace {
-  /** Days remaining in the month, including today. */
+  /** Days remaining in the month *after* today — 0 on the last day of the month. */
   daysLeft: number
   /** Month-end spend projected from the elapsed-day run rate. */
   projectedIdr: number
