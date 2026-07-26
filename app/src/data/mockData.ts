@@ -158,33 +158,10 @@ export const netWorth = {
   changePercent: 2.4,
 }
 
-export const monthlySpending = {
-  spent: 11_240_000,
-  budget: 18_000_000,
-  percent: 62,
-  vsLastMonthPercent: -8,
-  vsLastYearPercent: 12,
-  trend: [14, 10, 16, 8, 12, 5],
-  breakdown: [
-    { name: 'Groceries', color: '#2DD4BF', amount: 2_920_000, percent: 26 },
-    { name: 'Dining', color: '#60A5FA', amount: 2_360_000, percent: 21 },
-    { name: 'Transport', color: '#F472B6', amount: 1_910_000, percent: 17 },
-    { name: 'Subscriptions', color: '#FB923C', amount: 1_460_000, percent: 13 },
-    { name: 'Other', color: '#3A3A44', amount: 2_590_000, percent: 23 },
-  ],
-}
-
 export const portfolio = {
   currentValue: 84_250_000,
   gain: 7_850_000,
   gainPercent: 10.3,
-}
-
-/** Liquid cash: banks + e-money + cash pockets (excludes credit cards and investments), consolidated to IDR. */
-export const cashOnHand = {
-  idr: 154_520_000,
-  changePercent: 1.2,
-  accountsCount: 5,
 }
 
 /** What is owed: credit cards + debts, consolidated to IDR. */

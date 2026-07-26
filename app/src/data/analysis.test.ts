@@ -5,6 +5,8 @@ import {
   budgetPerformance,
   portfolioAllocation,
   netWorthTrend,
+  snapshotForMonth,
+  percentChange,
   ownerComparison,
   cashFlowSankey,
   spendingBuckets,
@@ -237,6 +239,56 @@ describe('netWorthTrend', () => {
 
   it('returns an empty array for no snapshots', () => {
     expect(netWorthTrend([])).toEqual([])
+  })
+})
+
+describe('snapshotForMonth', () => {
+  function snapshot(overrides: Partial<Snapshot>): Snapshot {
+    return {
+      id: '2026-01',
+      month: '2026-01',
+      dateISO: '2026-01-01T00:00:00.000Z',
+      netWorthIdr: 0,
+      cashIdr: 0,
+      portfolioIdr: 0,
+      debtIdr: 0,
+      investedIdr: 0,
+      recordedAt: 0,
+      ...overrides,
+    }
+  }
+
+  it('finds the snapshot matching the given year/month0', () => {
+    const snapshots: Snapshot[] = [
+      snapshot({ id: '2026-06', month: '2026-06', netWorthIdr: 200_000_000 }),
+      snapshot({ id: '2026-07', month: '2026-07', netWorthIdr: 210_000_000 }),
+    ]
+    const found = snapshotForMonth(snapshots, 2026, 5) // June is month0 = 5
+    expect(found?.netWorthIdr).toBe(200_000_000)
+  })
+
+  it('returns undefined when no snapshot exists for that month (single-snapshot DB)', () => {
+    const snapshots: Snapshot[] = [snapshot({ id: '2026-07', month: '2026-07' })]
+    expect(snapshotForMonth(snapshots, 2026, 5)).toBeUndefined()
+  })
+
+  it('returns undefined for an empty snapshot collection (fresh install)', () => {
+    expect(snapshotForMonth([], 2026, 5)).toBeUndefined()
+  })
+})
+
+describe('percentChange', () => {
+  it('computes a normal two-month comparison', () => {
+    expect(percentChange(220_000_000, 200_000_000)).toBe(10)
+    expect(percentChange(180_000_000, 200_000_000)).toBe(-10)
+  })
+
+  it('returns null when there is no prior value (undefined — nothing to compare against)', () => {
+    expect(percentChange(220_000_000, undefined)).toBeNull()
+  })
+
+  it('returns null instead of dividing by zero when the prior value was zero', () => {
+    expect(percentChange(500_000, 0)).toBeNull()
   })
 })
 

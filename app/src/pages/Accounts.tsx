@@ -4,6 +4,7 @@ import { Plus, ChevronDown, CreditCard as CardIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
 import { ProgressBar } from '../components/ProgressBar'
+import { AddAccountForm } from '../components/AddAccountForm'
 import { formatAmount } from '../data/currency'
 import type { Account, Transaction } from '../data/mockData'
 import { useCollection } from '../data/useCollection'
@@ -55,7 +56,8 @@ export function Accounts() {
   const navigate = useNavigate()
   const [owner, setOwner] = useState<Owner>('All')
   const [fanned, setFanned] = useState(false)
-  const { items: accounts } = useCollection<Account>('account')
+  const [adding, setAdding] = useState(false)
+  const { items: accounts, reload: reloadAccounts } = useCollection<Account>('account')
   const { items: txns } = useCollection<Transaction>('transaction')
   const { meta } = usePrices()
   const { fx } = liveInputs()
@@ -86,12 +88,25 @@ export function Accounts() {
       <div className="flex items-center justify-between">
         <div className="text-[18px] font-extrabold">Accounts</div>
         <button
+          onClick={() => setAdding(true)}
           className="flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-bold"
           style={{ background: 'var(--nav-pill)', color: 'var(--nav-pill-ink)' }}
         >
           <Plus size={14} strokeWidth={2.4} /> Add account
         </button>
       </div>
+
+      {adding && (
+        <AddAccountForm
+          accounts={accounts}
+          onAdded={() => {
+            void reloadAccounts()
+            setAdding(false)
+          }}
+          onCancel={() => setAdding(false)}
+          className="mt-[18px]"
+        />
+      )}
 
       <OwnerFilter value={owner} onChange={setOwner} />
 

@@ -14,9 +14,6 @@ import { formatAmount } from '../data/currency'
 import { useProfile } from '../theme/ProfileContext'
 import { useCollection } from '../data/useCollection'
 import {
-  netWorth as netWorthMeta,
-  monthlySpending as spendingHistory,
-  cashOnHand,
   type Account,
   type Transaction,
   type Holding,
@@ -39,8 +36,9 @@ import {
 import type { FxToIdr } from '../data/prices'
 import { usePrices } from '../data/PricesContext'
 import { matchesOwner, toIdr } from '../data/derive'
-import { cashFlowSankey } from '../data/analysis'
+import { cashFlowSankey, spendingTrend, snapshotForMonth, percentChange } from '../data/analysis'
 import { SankeyChart } from '../components/charts/SankeyChart'
+import type { Snapshot } from '../data/snapshots'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
 
@@ -66,6 +64,15 @@ interface AtRiskItem {
 function formatFxDate(fetchedAt: number | null): string {
   if (!fetchedAt) return 'pending first sync'
   return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Hero-card change badge text. `percent` is null when there's no prior-month snapshot to
+ *  compare against (fresh install, or the household hasn't tracked a full prior month yet) — in
+ *  that case we show an honest "no prior month" state instead of fabricating 0% or an arrow. */
+function changeBadge(percent: number | null, monthLabel: string): string {
+  if (percent === null) return 'No prior month'
+  const arrow = percent >= 0 ? '↑' : '↓'
+  return `${arrow} ${Math.abs(percent).toFixed(1)}% vs ${monthLabel}`
 }
 
 function Hidden({ children, revealed }: { children: React.ReactNode; revealed: boolean }) {
@@ -98,6 +105,7 @@ export function Dashboard() {
   const { items: holdings } = useCollection<Holding>('holding')
   const { items: budgets } = useCollection<BudgetCategory>('budget')
   const { items: goals } = useCollection<Goal>('goal')
+  const { items: snapshots } = useCollection<Snapshot>('snapshot')
   const { meta } = usePrices() // subscribe so the page re-renders when live prices refresh
   const { fx, cryptoUsd } = liveInputs()
 
@@ -135,9 +143,31 @@ export function Dashboard() {
   const card = ownedAccounts.find((a) => a.type === 'credit_card')
   const fxLabel = formatFxDate(meta.fetchedAt)
 
-  const trendPoints = spendingHistory.trend
-    .map((v, i) => `${(i / (spendingHistory.trend.length - 1)) * 100},${20 - v}`)
+  // Prior-month baseline for the change badges/comparisons below. `snapshotForMonth` returns
+  // undefined when the household has no recorded snapshot for that calendar month (fresh
+  // install, or the app hasn't been open since before it) — `percentChange` in turn returns null
+  // for a missing/zero baseline, and every consumer must render an honest "no data" state for
+  // null rather than a fabricated 0%.
+  const prevMonth0 = m0 === 0 ? 11 : m0 - 1
+  const prevMonthYear = m0 === 0 ? y - 1 : y
+  const prevMonthSnap = snapshotForMonth(snapshots, prevMonthYear, prevMonth0)
+  const netWorthChangePercent = prevMonthSnap ? percentChange(nwValue, prevMonthSnap.netWorthIdr) : null
+  const cashChangePercent = prevMonthSnap ? percentChange(cashValue, prevMonthSnap.cashIdr) : null
+  const prevMonthLabel = new Date(prevMonthYear, prevMonth0, 1).toLocaleDateString('en-GB', { month: 'short' })
+  const lastYearLabel = `${now.toLocaleDateString('en-GB', { month: 'short' })} ${y - 1}`
+
+  // Real per-month spend totals — `spendingTrend` (already used by the Analysis page) sums the
+  // actual ledger for each of the last 6 calendar months, so the sparkline and the "vs" badges
+  // below all trace back to the same real transactions, never a fabricated series.
+  const spendTrend = spendingTrend(ownedTxns, fx, 6, now)
+  const maxTrendSpend = Math.max(...spendTrend.map((p) => p.spent), 1)
+  const trendPoints = spendTrend
+    .map((p, i) => `${(i / (spendTrend.length - 1)) * 100},${20 - (p.spent / maxTrendSpend) * 20}`)
     .join(' ')
+  const prevMonthSpent = monthlySpending(ownedTxns, budgets, fx, prevMonthYear, prevMonth0).spent
+  const lastYearSpent = monthlySpending(ownedTxns, budgets, fx, y - 1, m0).spent
+  const spendVsLastMonthPercent = percentChange(spend.spent, prevMonthSpent)
+  const spendVsLastYearPercent = percentChange(spend.spent, lastYearSpent)
 
   return (
     <Screen wideOnDesktop>
@@ -151,8 +181,11 @@ export function Dashboard() {
             layout="carousel"
             revealed={revealed}
             netWorthValue={nwValue}
+            netWorthChangePercent={netWorthChangePercent}
             fxLabel={fxLabel}
             cashValue={cashValue}
+            cashChangePercent={cashChangePercent}
+            prevMonthLabel={prevMonthLabel}
             accountsCount={accountsCount}
             portfolioValue={port.currentValueIdr}
             portfolioGain={port.gainIdr}
@@ -182,7 +215,15 @@ export function Dashboard() {
           ))}
         </div>
 
-        <SpendingCard trendPoints={trendPoints} spend={spend} monthLabel={monthLabel} />
+        <SpendingCard
+          trendPoints={trendPoints}
+          spend={spend}
+          monthLabel={monthLabel}
+          prevMonthLabel={prevMonthLabel}
+          lastYearLabel={lastYearLabel}
+          vsLastMonthPercent={spendVsLastMonthPercent}
+          vsLastYearPercent={spendVsLastYearPercent}
+        />
         <AtRiskCard atRisk={atRisk} />
 
         {/* Credit card */}
@@ -209,9 +250,15 @@ export function Dashboard() {
           revealed={revealed}
           spend={spend}
           monthLabel={monthLabel}
+          prevMonthLabel={prevMonthLabel}
+          lastYearLabel={lastYearLabel}
+          spendVsLastMonthPercent={spendVsLastMonthPercent}
+          spendVsLastYearPercent={spendVsLastYearPercent}
           netWorthValue={nwValue}
+          netWorthChangePercent={netWorthChangePercent}
           fxLabel={fxLabel}
           cashValue={cashValue}
+          cashChangePercent={cashChangePercent}
           accountsCount={accountsCount}
           portfolioValue={port.currentValueIdr}
           portfolioGain={port.gainIdr}
@@ -314,8 +361,11 @@ function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon,
 interface HeroCarouselProps {
   revealed: boolean
   netWorthValue: number
+  netWorthChangePercent: number | null
   fxLabel: string
   cashValue: number
+  cashChangePercent: number | null
+  prevMonthLabel: string
   accountsCount: number
   portfolioValue: number
   portfolioGain: number
@@ -328,8 +378,11 @@ function HeroCards({
   layout,
   revealed,
   netWorthValue,
+  netWorthChangePercent,
   fxLabel,
   cashValue,
+  cashChangePercent,
+  prevMonthLabel,
   accountsCount,
   portfolioValue,
   portfolioGain,
@@ -361,7 +414,7 @@ function HeroCards({
       amount={formatAmount(netWorthValue, 'IDR')}
       sub={`≈ consolidated in IDR · FX ${fxLabel}`}
       footLabel="Accounts + investments − debts"
-      badge={`↑ ${netWorthMeta.changePercent}% vs Jun`}
+      badge={changeBadge(netWorthChangePercent, prevMonthLabel)}
       gradient="linear-gradient(140deg,#B44CF6,#7C3AED)"
       icon={TrendingUp}
     />,
@@ -374,7 +427,7 @@ function HeroCards({
       amount={formatAmount(cashValue, 'IDR')}
       sub={`liquid across ${accountsCount} accounts`}
       footLabel="Banks + e-money + cash"
-      badge={`↑ ${cashOnHand.changePercent}% vs Jun`}
+      badge={changeBadge(cashChangePercent, prevMonthLabel)}
       gradient="linear-gradient(140deg,#2DD4BF,#0EA5A0)"
       icon={Landmark}
     />,
@@ -416,15 +469,46 @@ function HeroCards({
   return <Carousel>{slides}</Carousel>
 }
 
+/** One "vs [period]" mini-stat in the spending card. `percent` is null when there's no real
+ *  baseline for that period (no prior-month/prior-year data yet) — rendered as an honest "—"
+ *  rather than a fabricated 0%. Spending is inverted vs the hero cards: a *decrease* is the good
+ *  (pos) outcome, an *increase* is the bad (neg) one. */
+function SpendCompareStat({ label, percent }: { label: string; percent: number | null }) {
+  return (
+    <div className="flex-1 rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
+      <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+        {label}
+      </div>
+      {percent === null ? (
+        <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: 'var(--text-3)' }}>
+          &mdash;
+        </div>
+      ) : (
+        <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: percent <= 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}>
+          {percent <= 0 ? '↓' : '↑'} {Math.abs(percent).toFixed(1)}%
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SpendingCard({
   trendPoints,
   spend,
   monthLabel,
+  prevMonthLabel,
+  lastYearLabel,
+  vsLastMonthPercent,
+  vsLastYearPercent,
   className = 'mt-[22px]',
 }: {
   trendPoints: string
   spend: MonthlySpending
   monthLabel: string
+  prevMonthLabel: string
+  lastYearLabel: string
+  vsLastMonthPercent: number | null
+  vsLastYearPercent: number | null
   className?: string
 }) {
   return (
@@ -462,22 +546,8 @@ function SpendingCard({
         ))}
       </div>
       <div className="mt-3.5 flex gap-2">
-        <div className="flex-1 rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
-          <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-            vs June
-          </div>
-          <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: 'var(--text-pos)' }}>
-            ↓ {Math.abs(spendingHistory.vsLastMonthPercent)}%
-          </div>
-        </div>
-        <div className="flex-1 rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
-          <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-            vs Jul 2025
-          </div>
-          <div className="mt-0.5 text-[13px] font-bold tnum" style={{ color: 'var(--text-neg)' }}>
-            ↑ {spendingHistory.vsLastYearPercent}%
-          </div>
-        </div>
+        <SpendCompareStat label={`vs ${prevMonthLabel}`} percent={vsLastMonthPercent} />
+        <SpendCompareStat label={`vs ${lastYearLabel}`} percent={vsLastYearPercent} />
         <div className="flex-[1.4] rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
           <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
             6-month trend
@@ -794,9 +864,15 @@ function DesktopDashboard({
   revealed,
   spend,
   monthLabel,
+  prevMonthLabel,
+  lastYearLabel,
+  spendVsLastMonthPercent,
+  spendVsLastYearPercent,
   netWorthValue,
+  netWorthChangePercent,
   fxLabel,
   cashValue,
+  cashChangePercent,
   accountsCount,
   portfolioValue,
   portfolioGain,
@@ -820,6 +896,9 @@ function DesktopDashboard({
   revealed: boolean
   spend: MonthlySpending
   monthLabel: string
+  lastYearLabel: string
+  spendVsLastMonthPercent: number | null
+  spendVsLastYearPercent: number | null
   atRisk: AtRiskItem[]
   ownedTxns: Transaction[]
   goals: Goal[]
@@ -850,8 +929,11 @@ function DesktopDashboard({
           layout="grid"
           revealed={revealed}
           netWorthValue={netWorthValue}
+          netWorthChangePercent={netWorthChangePercent}
           fxLabel={fxLabel}
           cashValue={cashValue}
+          cashChangePercent={cashChangePercent}
+          prevMonthLabel={prevMonthLabel}
           accountsCount={accountsCount}
           portfolioValue={portfolioValue}
           portfolioGain={portfolioGain}
@@ -865,7 +947,16 @@ function DesktopDashboard({
           panels — echoes the mockup's 1fr / 340px overview split. */}
       <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-5">
-          <SpendingCard trendPoints={trendPoints} spend={spend} monthLabel={monthLabel} className="" />
+          <SpendingCard
+            trendPoints={trendPoints}
+            spend={spend}
+            monthLabel={monthLabel}
+            prevMonthLabel={prevMonthLabel}
+            lastYearLabel={lastYearLabel}
+            vsLastMonthPercent={spendVsLastMonthPercent}
+            vsLastYearPercent={spendVsLastYearPercent}
+            className=""
+          />
           <CashFlowCard txns={ownedTxns} budgets={budgets} fx={fx} year={year} month0={month0} />
           {card && <CreditCardPanel card={card} txns={txns} className="" />}
         </div>

@@ -487,6 +487,26 @@ export function netWorthTrend(snapshots: Snapshot[]): TrendPoint[] {
     }))
 }
 
+/** The recorded Snapshot for one specific calendar month (`month0` is 0-indexed, matching
+ *  `Date.getMonth()`), or undefined when the household has no snapshot for that month — a fresh
+ *  install, or a month before the app started tracking. Used to find a "prior month" baseline for
+ *  Dashboard change badges without assuming one exists. */
+export function snapshotForMonth(snapshots: Snapshot[], year: number, month0: number): Snapshot | undefined {
+  const key = `${year}-${String(month0 + 1).padStart(2, '0')}`
+  return snapshots.find((s) => s.month === key)
+}
+
+/**
+ * Percent change from `prior` to `current`, or `null` when there is no meaningful baseline to
+ * compare against: `prior` is `undefined` (no snapshot/period recorded) or `0` (a percentage
+ * against a zero baseline is undefined, not 0%). Callers must render an honest "no data" state
+ * for `null` — never default it to 0% or synthesize an arrow.
+ */
+export function percentChange(current: number, prior: number | undefined): number | null {
+  if (prior === undefined || prior === 0) return null
+  return ((current - prior) / prior) * 100
+}
+
 export interface SankeyNode {
   id: string
   label: string
