@@ -96,9 +96,12 @@ function subscriptionEvents(subs: Subscription[], year: number, month0: number, 
   for (const s of subs) {
     const next = addDays(now, s.renewsInDays)
     if (s.cadence === 'annual') {
-      // Annual subscriptions only recur once a year — only show them in their actual renewal month.
-      if (next.getFullYear() === year && next.getMonth() === month0) {
-        events.push({ date: isoDate(year, month0, next.getDate()), kind: 'subscription', label: s.name, amount: s.amount, currency: s.currency, owner: s.owner })
+      // Annual subscriptions recur every year in their renewal month, from the first
+      // renewal onward — not just the single year computed from "now". Clamp the day
+      // the same way the monthly branch does, for short-month renewal days (e.g. 29 Feb).
+      if (month0 === next.getMonth() && year >= next.getFullYear()) {
+        const day = clampDay(year, month0, next.getDate())
+        events.push({ date: isoDate(year, month0, day), kind: 'subscription', label: s.name, amount: s.amount, currency: s.currency, owner: s.owner })
       }
       continue
     }

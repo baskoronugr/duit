@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { PiggyBank, Target, TrendingUp, Sparkles, ScanLine, Settings, ChevronRight, Sun, Moon, ArrowDownLeft, Repeat, BarChart3, LineChart } from 'lucide-react'
+import { PiggyBank, Target, TrendingUp, Sparkles, ScanLine, Settings, ChevronRight, Sun, Moon, ArrowDownLeft, Repeat, BarChart3, LineChart, CalendarClock } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { useTheme } from '../theme/ThemeContext'
@@ -7,6 +7,7 @@ import { useTheme } from '../theme/ThemeContext'
 const items: { label: string; to: string; icon: LucideIcon; color: string }[] = [
   { label: 'Income', to: '/income', icon: ArrowDownLeft, color: '#34D399' },
   { label: 'Budgets', to: '/budgets', icon: PiggyBank, color: '#B44CF6' },
+  { label: 'Recurring', to: '/recurring', icon: CalendarClock, color: '#F59E0B' },
   { label: 'Goals', to: '/goals', icon: Target, color: '#2DD4BF' },
   { label: 'Investments', to: '/investments', icon: TrendingUp, color: '#F6CE45' },
   { label: 'Reports', to: '/reports', icon: BarChart3, color: '#60A5FA' },

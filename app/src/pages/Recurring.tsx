@@ -263,7 +263,7 @@ function SubscriptionsByCadenceCard({ sortedSubs, fx }: { sortedSubs: Subscripti
         <button
           onClick={() => setExpanded(true)}
           className="mt-2.5 text-[10.5px] font-semibold"
-          style={{ color: '#B79AF8' }}
+          style={{ color: 'var(--accent-link)' }}
         >
           {hiddenCount} more · annual & quarterly
         </button>
@@ -360,7 +360,7 @@ function DesktopRecurring({ year, month0, onShift, events, rollup, committed, so
             {grid.map((c) => {
               const iso = isoOf(c)
               const dayEvents = eventsByDay.get(iso) ?? []
-              const isToday = iso === todayIso
+              const isToday = c.inMonth && iso === todayIso
               return (
                 <div
                   key={iso}

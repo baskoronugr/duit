@@ -84,6 +84,26 @@ describe('monthEvents — subscriptions', () => {
     expect(monthEvents(2026, 6, emptyInputs({ subscriptions: subs }), now)).toEqual([])
     expect(monthEvents(2026, 8, emptyInputs({ subscriptions: subs }), now)).toEqual([])
   })
+
+  it('recurs an annual subscription in its renewal month every year at or after the first renewal', () => {
+    const now = new Date(2026, 6, 26) // 26 Jul 2026
+    const subs = [sub({ id: 'domain', renewsInDays: 10, cadence: 'annual' })] // -> 5 Aug 2026
+    // Still recurs two years later, in the same renewal month.
+    expect(monthEvents(2028, 7, emptyInputs({ subscriptions: subs }), now)).toEqual([
+      expect.objectContaining({ date: '2028-08-05', kind: 'subscription' }),
+    ])
+    // And does not appear before its first renewal year.
+    expect(monthEvents(2025, 7, emptyInputs({ subscriptions: subs }), now)).toEqual([])
+  })
+
+  it('clamps an annual subscription renewal day for short months in later years', () => {
+    const now = new Date(2024, 1, 20) // 20 Feb 2024 (leap year)
+    const subs = [sub({ id: 'leap', renewsInDays: 9, cadence: 'annual' })] // -> 29 Feb 2024
+    // 2025 is not a leap year — Feb has 28 days, so the renewal clamps to the 28th.
+    expect(monthEvents(2025, 1, emptyInputs({ subscriptions: subs }), now)).toEqual([
+      expect.objectContaining({ date: '2025-02-28', kind: 'subscription' }),
+    ])
+  })
 })
 
 describe('monthEvents — income', () => {
