@@ -68,9 +68,11 @@ export function AssistantChat() {
         </div>
 
         <div className="mt-[18px] flex flex-1 flex-col gap-3.5 overflow-y-auto">
-          <div className="self-center text-[10px]" style={{ color: 'var(--text-3)' }}>
-            example question · the answer below is your real data
-          </div>
+          {messages.length === 1 && (
+            <div className="self-center text-[10px]" style={{ color: 'var(--text-3)' }}>
+              example question · the answer below is your real data
+            </div>
+          )}
           {messages.map((m, i) =>
             m.role === 'user' ? (
               <div

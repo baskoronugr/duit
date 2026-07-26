@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Trash2, AlertTriangle, Camera, Upload, ChevronDown, Check } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
+import { formatReceiptDate, parseReceiptDate } from '../data/receiptDate'
 import { putTransaction, newId } from '../data/db'
 import { useCollection } from '../data/useCollection'
 import { useProfile } from '../theme/ProfileContext'
@@ -20,16 +21,6 @@ const CAT_COLOR: Record<string, string> = {
   Fun: '#A78BFA',
   Health: '#F87171',
   Home: '#F6CE45',
-}
-
-/** Formats "now" the same way the (currently manual) date field displays, e.g. "26 Jul 2026 · 21:47". */
-function formatReceiptDate(d: Date): string {
-  const day = d.getDate()
-  const month = d.toLocaleDateString('en-GB', { month: 'short' })
-  const year = d.getFullYear()
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mm = String(d.getMinutes()).padStart(2, '0')
-  return `${day} ${month} ${year} · ${hh}:${mm}`
 }
 
 export function ReceiptScan() {
@@ -69,7 +60,8 @@ export function ReceiptScan() {
   }
 
   const parsedAmount = parseShorthandAmount(amount)
-  const canSave = merchant.trim() !== '' && parsedAmount !== null && parsedAmount > 0
+  const parsedDate = parseReceiptDate(date)
+  const canSave = merchant.trim() !== '' && parsedAmount !== null && parsedAmount > 0 && parsedDate !== null
 
   if (stage === 'capture') {
     return (
@@ -174,7 +166,7 @@ export function ReceiptScan() {
           display={parsedAmount !== null ? formatAmount(parsedAmount, 'IDR') : amount}
           confidence={parsedAmount !== null && parsedAmount > 0 ? 'high' : 'low'}
         />
-        <TextField label="Date" value={date} onChange={setDate} confidence="high" />
+        <TextField label="Date" value={date} onChange={setDate} confidence={parsedDate !== null ? 'high' : 'low'} />
         <SelectField label="Category" value={category} onChange={setCategory} options={categoriesList} confidence="high" pill />
         <AccountSelectField label="Account" value={accountId} onChange={setAccountId} accounts={accounts} />
       </Surface>
@@ -191,7 +183,7 @@ export function ReceiptScan() {
             <AlertTriangle size={15} strokeWidth={2} />
           </div>
           <div className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-2)' }}>
-            Add a merchant and an amount above before saving.
+            Add a merchant, amount and valid date above before saving.
           </div>
         </div>
       )}
@@ -199,7 +191,7 @@ export function ReceiptScan() {
       <button
         disabled={!canSave}
         onClick={async () => {
-          if (!canSave || parsedAmount === null) return
+          if (!canSave || parsedAmount === null || parsedDate === null) return
           const selectedAccount = accounts.find((a) => a.id === accountId)
           await putTransaction({
             id: newId('txn'),
@@ -210,7 +202,7 @@ export function ReceiptScan() {
             accountId: selectedAccount?.id ?? '',
             amount: -Math.abs(parsedAmount),
             currency: 'IDR',
-            date: new Date().toISOString().slice(0, 10),
+            date: parsedDate,
             owner: active,
             source: 'screenshot',
             type: 'expense',
