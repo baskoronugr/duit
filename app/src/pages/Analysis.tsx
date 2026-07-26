@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Download, X } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
@@ -99,11 +99,41 @@ export function Analysis() {
   const [openCategory, setOpenCategory] = useState<string | null>(null)
 
   const location = useLocation()
+  const userScrolledAwayRef = useRef(false)
+
+  // A new hash navigation re-arms the auto-scroll; it should be allowed to land once even if
+  // the previous target had already been "escaped" by the user.
+  useEffect(() => {
+    userScrolledAwayRef.current = false
+  }, [location.hash])
+
+  // Any manual scroll gesture from the user means "stop auto-scrolling me" — the goal is landing
+  // on the section once, not fighting the user if they've since scrolled away themselves.
+  useEffect(() => {
+    function markUserScroll() {
+      userScrolledAwayRef.current = true
+    }
+    window.addEventListener('wheel', markUserScroll, { passive: true })
+    window.addEventListener('touchmove', markUserScroll, { passive: true })
+    return () => {
+      window.removeEventListener('wheel', markUserScroll)
+      window.removeEventListener('touchmove', markUserScroll)
+    }
+  }, [])
+
+  // Re-fire as the async-loaded collections (PouchDB via useCollection) resolve and change section
+  // heights above the target — location.hash alone never changes again once landed, so without
+  // these deps the scroll races layout (client-side navigate() doesn't trigger native fragment
+  // scroll, unlike a full page load) and can land at scrollY 0. `scrollIntoView` reads committed
+  // DOM layout, which React guarantees is up to date by the time this effect runs, so no extra
+  // rAF/timer deferral is needed — and 'auto' (instant) avoids a smooth-scroll animation racing
+  // a layout that may still be settling from the next collection to resolve.
   useEffect(() => {
     if (!location.hash) return
+    if (userScrolledAwayRef.current) return
     const id = location.hash.slice(1)
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [location.hash])
+    document.getElementById(id)?.scrollIntoView({ behavior: 'auto', block: 'start' })
+  }, [location.hash, accounts.length, txns.length, holdings.length, budgets.length, snapshots.length])
 
   // A granularity change invalidates the previously-selected bucket key (buckets are re-keyed).
   useEffect(() => {

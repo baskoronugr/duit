@@ -156,7 +156,6 @@ export const subscriptions: Subscription[] = [
 export const netWorth = {
   idr: 223_930_000,
   changePercent: 2.4,
-  fxDate: '18 Jul 2026',
 }
 
 export const monthlySpending = {

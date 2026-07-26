@@ -63,8 +63,8 @@ interface AtRiskItem {
   overAmountIdr: number
 }
 
-function formatFxDate(fetchedAt: number | null, fallback: string): string {
-  if (!fetchedAt) return fallback
+function formatFxDate(fetchedAt: number | null): string {
+  if (!fetchedAt) return 'pending first sync'
   return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
@@ -132,7 +132,7 @@ export function Dashboard() {
   const debtValue = debtIdr(ownedAccounts, txns, fx)
   const accountsCount = ownedAccounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
   const card = ownedAccounts.find((a) => a.type === 'credit_card')
-  const fxLabel = formatFxDate(meta.fetchedAt, netWorthMeta.fxDate)
+  const fxLabel = formatFxDate(meta.fetchedAt)
 
   const trendPoints = spendingHistory.trend
     .map((v, i) => `${(i / (spendingHistory.trend.length - 1)) * 100},${20 - v}`)
