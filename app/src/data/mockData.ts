@@ -35,6 +35,8 @@ export const accounts: Account[] = [
 export interface Transaction {
   id: string
   merchant: string
+  /** Optional free-text note shown as a dimmed suffix next to the merchant (desktop transactions table). */
+  note?: string
   category: string
   categoryColor: string
   /** Display fallback only — accountId is the source of truth for balance derivation. */
