@@ -38,7 +38,7 @@ import {
 } from '../data/aggregates'
 import type { FxToIdr } from '../data/prices'
 import { usePrices } from '../data/PricesContext'
-import { matchesOwner } from '../data/derive'
+import { matchesOwner, toIdr } from '../data/derive'
 import { cashFlowSankey } from '../data/analysis'
 import { SankeyChart } from '../components/charts/SankeyChart'
 
@@ -104,6 +104,7 @@ export function Dashboard() {
   const now = new Date()
   const y = now.getFullYear()
   const m0 = now.getMonth()
+  const monthLabel = now.toLocaleDateString('en-GB', { month: 'long' })
 
   // Owner-filtered inputs: accounts/holdings restricted to the selected owner, transactions
   // restricted via matchesOwner (shared txns count for both people). Balance derivation
@@ -181,13 +182,13 @@ export function Dashboard() {
           ))}
         </div>
 
-        <SpendingCard trendPoints={trendPoints} spend={spend} />
+        <SpendingCard trendPoints={trendPoints} spend={spend} monthLabel={monthLabel} />
         <AtRiskCard atRisk={atRisk} />
 
         {/* Credit card */}
         {card && <CreditCardPanel card={card} txns={txns} />}
 
-        <RenewalsCard />
+        <RenewalsCard fx={fx} />
 
         <GoalsRow goals={goals} accounts={accounts} txns={txns} portfolioValue={port.currentValueIdr} fx={fx} />
 
@@ -207,6 +208,7 @@ export function Dashboard() {
           card={card}
           revealed={revealed}
           spend={spend}
+          monthLabel={monthLabel}
           netWorthValue={nwValue}
           fxLabel={fxLabel}
           cashValue={cashValue}
@@ -417,16 +419,18 @@ function HeroCards({
 function SpendingCard({
   trendPoints,
   spend,
+  monthLabel,
   className = 'mt-[22px]',
 }: {
   trendPoints: string
   spend: MonthlySpending
+  monthLabel: string
   className?: string
 }) {
   return (
     <Surface className={className}>
       <div className="flex items-baseline justify-between">
-        <div className="text-[14px] font-bold">July spending</div>
+        <div className="text-[14px] font-bold">{monthLabel} spending</div>
         <div className="text-[11.5px] tnum" style={{ color: 'var(--text-3)' }}>
           {spend.percent}% of budget
         </div>
@@ -522,7 +526,7 @@ function AtRiskCard({ atRisk, className = 'mt-4' }: { atRisk: AtRiskItem[]; clas
   )
 }
 
-function RenewalsCard({ className = 'mt-4' }: { className?: string }) {
+function RenewalsCard({ fx, className = 'mt-4' }: { fx: FxToIdr; className?: string }) {
   const { items: subs } = useCollection<Subscription>('subscription')
   const subscriptions = [...subs].sort((a, b) => a.renewsInDays - b.renewsInDays)
   return (
@@ -565,7 +569,7 @@ function RenewalsCard({ className = 'mt-4' }: { className?: string }) {
                 </span>
               </div>
               <div className="text-[10px] tnum" style={{ color: 'var(--text-3)' }}>
-                ≈ Rp 48.600
+                ≈ {formatAmount(toIdr(s.amount, s.currency, fx), 'IDR')}
               </div>
             </div>
           )}
@@ -789,6 +793,7 @@ function DesktopDashboard({
   card,
   revealed,
   spend,
+  monthLabel,
   netWorthValue,
   fxLabel,
   cashValue,
@@ -814,6 +819,7 @@ function DesktopDashboard({
   card: Account | undefined
   revealed: boolean
   spend: MonthlySpending
+  monthLabel: string
   atRisk: AtRiskItem[]
   ownedTxns: Transaction[]
   goals: Goal[]
@@ -859,13 +865,13 @@ function DesktopDashboard({
           panels — echoes the mockup's 1fr / 340px overview split. */}
       <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-5">
-          <SpendingCard trendPoints={trendPoints} spend={spend} className="" />
+          <SpendingCard trendPoints={trendPoints} spend={spend} monthLabel={monthLabel} className="" />
           <CashFlowCard txns={ownedTxns} budgets={budgets} fx={fx} year={year} month0={month0} />
           {card && <CreditCardPanel card={card} txns={txns} className="" />}
         </div>
         <div className="flex flex-col gap-5">
           <AtRiskCard atRisk={atRisk} className="" />
-          <RenewalsCard className="" />
+          <RenewalsCard fx={fx} className="" />
           <GoalsRow goals={goals} accounts={accounts} txns={txns} portfolioValue={portfolioValue} fx={fx} className="" />
           <PortfolioLinkCard portfolioValue={portfolioValue} gainIdr={portfolioGain} gainPercent={portfolioGainPercent} className="" />
           <RecentTransactionsCard txns={ownedTxns} className="" />

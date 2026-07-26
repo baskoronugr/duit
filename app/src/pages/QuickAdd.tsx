@@ -18,10 +18,11 @@ import type { LucideIcon } from 'lucide-react'
 import { Screen } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
 import { members } from '../data/mockData'
-import type { Account } from '../data/mockData'
+import type { Account, Transaction } from '../data/mockData'
 import { CATEGORIES } from '../data/categories'
 import { putTransaction, putSubscription, newId } from '../data/db'
 import { useCollection } from '../data/useCollection'
+import { accountBalance } from '../data/aggregates'
 import { useProfile } from '../theme/ProfileContext'
 
 // Maps the icon keys on the shared CATEGORIES list (data/categories.ts) to their lucide-react component.
@@ -49,7 +50,11 @@ const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'k', '0', 'back']
 export function QuickAdd() {
   const navigate = useNavigate()
   const { active } = useProfile()
+  // Whoever is NOT the currently-active logger — used for "synced to ___" copy. members.me/wife
+  // are fixed Bas/Tere identities (not tied to the active toggle), so this picks the other one.
+  const partnerName = active === 'Bas' ? members.wife.name : members.me.name
   const { items: accounts } = useCollection<Account>('account')
+  const { items: txns } = useCollection<Transaction>('transaction')
   const [raw, setRaw] = useState('45k')
   const [category, setCategory] = useState('Groceries')
   const [accountId, setAccountId] = useState('')
@@ -136,7 +141,7 @@ export function QuickAdd() {
         </Link>
       </div>
 
-      <div className="mt-6 text-center">
+      <div className="mt-[26px] text-center">
         <div className="text-[13px]" style={{ color: 'var(--text-3)' }}>
           Amount · IDR
         </div>
@@ -174,7 +179,7 @@ export function QuickAdd() {
         ))}
       </div>
 
-      <div className="mt-5 text-[12px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
+      <div className="mt-[22px] text-[12px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
         Category
       </div>
       <div className="mt-2.5 grid grid-cols-4 gap-2.5">
@@ -226,19 +231,25 @@ export function QuickAdd() {
             {accounts
               .filter((a) => a.type !== 'pocket')
               .map((a) => {
-                const active = a.id === accountId
+                const isSelected = a.id === accountId
                 return (
                   <button
                     key={a.id}
                     onClick={() => setAccountId(a.id)}
                     className="flex items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-xs font-semibold"
                     style={
-                      active
+                      isSelected
                         ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6' }
                         : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)', fontWeight: 400 }
                     }
                   >
                     {a.name}
+                    {isSelected && (
+                      <span className="tnum" style={{ color: 'var(--accent-link)' }}>
+                        {' '}
+                        {formatAmount(accountBalance(a, txns), a.currency)}
+                      </span>
+                    )}
                   </button>
                 )
               })}
@@ -262,7 +273,7 @@ export function QuickAdd() {
             <div className="flex-1">
               <div className="text-[13px] font-semibold">Shared / joint</div>
               <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-                Benefits both of you — shows up for {members.wife.name} too
+                Benefits both of you — shows up for {partnerName} too
               </div>
             </div>
             <div
@@ -358,7 +369,7 @@ export function QuickAdd() {
         </button>
       </div>
       <div className="mt-3 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-        Saved &amp; synced to {members.wife.name} · quiet toast, no modal
+        Saved &amp; synced to {partnerName} · quiet toast, no modal
       </div>
     </Screen>
   )

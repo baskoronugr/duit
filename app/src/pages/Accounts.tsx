@@ -9,11 +9,30 @@ import type { Account, Transaction } from '../data/mockData'
 import { useCollection } from '../data/useCollection'
 import { accountBalance, moneyMap, liveInputs, type MoneyMapEntry, type MoneyMapPocket } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
+import { parseDueDay } from '../data/recurring'
 
 /** Same date-only formatting as the Dashboard/Analysis FX labels — falls back when prices haven't synced yet. */
 function formatFxDate(fetchedAt: number | null): string {
   if (!fetchedAt) return 'pending first sync'
   return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Days remaining until the credit card's due day-of-month, rolling over to next month once
+ *  the day has passed this month. `dueDate` is free text like "5 Aug" — only the leading day
+ *  number is meaningful (see `parseDueDay`); the month text is illustrative, same as recurring.ts. */
+function daysUntilDue(dueDate: string | undefined, now: Date): number | null {
+  const day = parseDueDay(dueDate)
+  if (day === null) return null
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const daysInThisMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  let due = new Date(now.getFullYear(), now.getMonth(), Math.min(day, daysInThisMonth))
+  if (due < startOfToday) {
+    const y = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear()
+    const m = (now.getMonth() + 1) % 12
+    const daysInNextMonth = new Date(y, m + 1, 0).getDate()
+    due = new Date(y, m, Math.min(day, daysInNextMonth))
+  }
+  return Math.round((due.getTime() - startOfToday.getTime()) / 86_400_000)
 }
 
 /** Same type -> label/colour mapping as Settings' "Your accounts" list, for consistency across the two screens. */
@@ -45,6 +64,7 @@ export function Accounts() {
   const card = accounts.find((a) => a.type === 'credit_card')
   const bcaBalance = bca ? accountBalance(bca, txns) : 0
   const cardBalance = card ? accountBalance(card, txns) : 0
+  const cardDueDays = card ? daysUntilDue(card.dueDate, new Date()) : null
 
   // Other bank/credit-card accounts (besides the ones already shown in the hero card and the
   // dedicated credit-card panel below) — fanned out behind the hero card. Real accounts only.
@@ -204,7 +224,8 @@ export function Accounts() {
                 className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold"
                 style={{ background: 'rgba(245,158,11,.14)', color: '#F59E0B' }}
               >
-                due {card.dueDate} · 17 days
+                due {card.dueDate}
+                {cardDueDays !== null ? ` · ${cardDueDays} day${cardDueDays === 1 ? '' : 's'}` : ''}
               </div>
               <button className="rounded-full px-3.5 py-2 text-[11.5px] font-bold" style={{ background: 'var(--nav-pill)', color: 'var(--nav-pill-ink)' }}>
                 Pay bill
