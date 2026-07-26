@@ -6,8 +6,10 @@ import { DonutRing } from '../components/DonutRing'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
 import { goalSaved, incomeThisMonthIdr, liveInputs, portfolioTotals, savingsPlan } from '../data/aggregates'
+import { contributedThisMonthIdr, goalContribution, type GoalContribution } from '../data/contributions'
 import { usePrices } from '../data/PricesContext'
 import type { Account, Goal, Holding, Transaction } from '../data/mockData'
+import type { Snapshot } from '../data/snapshots'
 
 const SPLIT_COLORS = ['#B44CF6', '#F6CE45', '#2DD4BF', '#F472B6', '#60A5FA']
 const DEFAULT_RATE = 20
@@ -24,17 +26,25 @@ export function Goals() {
   const { items: accounts } = useCollection<Account>('account')
   const { items: txns } = useCollection<Transaction>('transaction')
   const { items: holdings } = useCollection<Holding>('holding')
+  const { items: snapshots } = useCollection<Snapshot>('snapshot')
   usePrices() // subscribe so the page re-renders when live prices refresh
   const { fx, cryptoUsd } = liveInputs()
   const now = new Date()
   const y = now.getFullYear()
   const m0 = now.getMonth()
-  const portfolioValueIdr = portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr
-  const savedFor = (g: Goal) => goalSaved(g, goals, accounts, txns, portfolioValueIdr, fx)
+  const portfolio = portfolioTotals(holdings, fx, cryptoUsd)
+  const savedFor = (g: Goal) => goalSaved(g, goals, accounts, txns, portfolio.currentValueIdr, fx)
+  const contributionFor = (g: Goal): GoalContribution =>
+    goalContribution(g, goals, txns, portfolio.investedIdr, snapshots, fx, y, m0)
   const incomeIdr = incomeThisMonthIdr(txns, fx, y, m0)
 
   const totalWeight = goals.reduce((s, g) => s + g.weight, 0)
-  const savingPerMonth = savingsPlan(goals, incomeIdr, DEFAULT_RATE).reduce((sum, t) => sum + t.monthlyTarget, 0)
+  const plannedByGoalId = new Map(savingsPlan(goals, incomeIdr, DEFAULT_RATE).map((t) => [t.goalId, t.monthlyTarget]))
+  const savingPerMonth = [...plannedByGoalId.values()].reduce((sum, v) => sum + v, 0)
+  const contributedThisMonth = contributedThisMonthIdr(goals, txns, portfolio.investedIdr, snapshots, fx, y, m0)
+  // "Meaningfully" trailing plan — a >10% shortfall, not FX-rounding noise — before we call it out.
+  const savingsGap = savingPerMonth - contributedThisMonth.totalIdr
+  const hasMeaningfulGap = savingPerMonth > 0 && savingsGap > savingPerMonth * 0.1
 
   return (
     <Screen>
@@ -55,14 +65,46 @@ export function Goals() {
         <Surface className="mt-4">
           <div className="flex items-baseline justify-between">
             <div className="text-xs" style={{ color: 'var(--text-3)' }}>
-              Saving per month
+              Saving per month <span style={{ opacity: 0.7 }}>· planned</span>
             </div>
             <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
               split by weight
             </div>
           </div>
           <div className="mt-1 text-2xl font-extrabold tnum">{formatAmount(savingPerMonth, 'IDR')}</div>
-          <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+
+          <div className="mt-3.5 border-t pt-3.5" style={{ borderColor: 'var(--border)' }}>
+            <div className="text-xs" style={{ color: 'var(--text-3)' }}>
+              Contributed this month <span style={{ opacity: 0.7 }}>· actual</span>
+            </div>
+            {contributedThisMonth.totalIdr > 0 ? (
+              <div
+                className="mt-1 text-2xl font-extrabold tnum"
+                style={{ color: hasMeaningfulGap ? 'var(--text-neg)' : 'var(--text-pos)' }}
+              >
+                {formatAmount(contributedThisMonth.totalIdr, 'IDR')}
+              </div>
+            ) : (
+              <div className="mt-1 text-[15px] font-bold" style={{ color: 'var(--text-3)' }}>
+                No contributions recorded this month
+              </div>
+            )}
+            {contributedThisMonth.hasUntracked && (
+              <div className="mt-1 text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+                Excludes manually-tracked goals — no transaction trail to measure them by.
+              </div>
+            )}
+            {hasMeaningfulGap && (
+              <div
+                className="mt-2.5 rounded-[14px] px-3 py-2 text-[11.5px] font-semibold tnum"
+                style={{ background: 'rgba(245,158,11,.14)', color: '#F59E0B' }}
+              >
+                {formatAmount(savingsGap, 'IDR')} behind plan this month
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3.5 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
             {goals.map((g, i) => (
               <div key={g.id} style={{ width: `${g.weight}%`, background: SPLIT_COLORS[i % SPLIT_COLORS.length] }} />
             ))}
@@ -81,6 +123,8 @@ export function Goals() {
       {goals.map((g) => {
         const saved = savedFor(g)
         const percent = g.target > 0 ? Math.round((saved / g.target) * 100) : 0
+        const planned = plannedByGoalId.get(g.id) ?? 0
+        const contribution = contributionFor(g)
         return (
           <Surface
             className="mt-3.5 cursor-pointer"
@@ -108,6 +152,18 @@ export function Goals() {
                 <div className="mt-1.5 text-xs tnum" style={{ color: 'var(--text-2)' }}>
                   {formatAmount(saved, g.currency)}{' '}
                   <span style={{ color: 'var(--text-3)' }}>of {formatAmount(g.target, g.currency)}</span>
+                </div>
+                <div className="mt-1 text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
+                  Planned {formatAmount(planned, 'IDR')} ·{' '}
+                  {contribution.kind === 'not-tracked' ? (
+                    'not tracked'
+                  ) : contribution.amountIdr > 0 ? (
+                    <span style={{ color: contribution.amountIdr >= planned ? 'var(--text-pos)' : 'var(--text-neg)' }}>
+                      actual {formatAmount(contribution.amountIdr, 'IDR')}
+                    </span>
+                  ) : (
+                    'no contributions yet'
+                  )}
                 </div>
                 <div
                   className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10.5px] font-bold"
@@ -190,11 +246,11 @@ function SavingsSuggestion({ incomeIdr, currentlySaving }: { incomeIdr: number; 
       <div className="mt-3 rounded-[14px] bg-black/15 p-3 text-[11.5px] text-white/90">
         {gap > 0 ? (
           <>
-            You're saving {formatAmount(currentlySaving, 'IDR')} now — <b>{formatAmount(gap, 'IDR')} short</b> of
+            Your plan saves {formatAmount(currentlySaving, 'IDR')}/mo — <b>{formatAmount(gap, 'IDR')} short</b> of
             this target.
           </>
         ) : (
-          <>You're already saving {formatAmount(currentlySaving, 'IDR')} — ahead of this target. Nice.</>
+          <>Your plan already saves {formatAmount(currentlySaving, 'IDR')}/mo — ahead of this target. Nice.</>
         )}
       </div>
     </div>

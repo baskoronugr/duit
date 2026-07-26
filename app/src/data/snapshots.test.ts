@@ -78,6 +78,7 @@ describe('computeSnapshot', () => {
     expect(snap.netWorthIdr).toBe(netWorthIdr(accounts, holdings, txns, fx, cryptoUsd))
     expect(snap.cashIdr).toBe(cashOnHandIdr(accounts, txns, fx))
     expect(snap.portfolioIdr).toBe(portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr)
+    expect(snap.investedIdr).toBe(portfolioTotals(holdings, fx, cryptoUsd).investedIdr)
     expect(snap.debtIdr).toBe(debtIdr(accounts, txns, fx))
     expect(typeof snap.recordedAt).toBe('number')
   })

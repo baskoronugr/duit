@@ -1,0 +1,163 @@
+import { describe, it, expect } from 'vitest'
+import { goalContribution, portfolioInflowIdr, contributedThisMonthIdr } from './contributions'
+import type { Goal, Transaction } from './mockData'
+import type { FxToIdr } from './prices'
+import type { Snapshot } from './snapshots'
+
+const fx: FxToIdr = { IDR: 1, USD: 16_000, JPY: 100, SGD: 12_000, CNY: 2_200 }
+
+function txn(overrides: Partial<Transaction>): Transaction {
+  return {
+    id: 't',
+    merchant: 'Merchant',
+    category: 'Other',
+    categoryColor: '#000000',
+    account: 'Account',
+    accountId: 'acc',
+    amount: 0,
+    currency: 'IDR',
+    date: '2026-07-01',
+    owner: 'Bas',
+    source: 'manual',
+    type: 'expense',
+    ...overrides,
+  }
+}
+
+function goal(overrides: Partial<Goal>): Goal {
+  return {
+    id: 'g',
+    name: 'Goal',
+    owner: 'Bas',
+    weight: 10,
+    target: 1_000_000,
+    saved: 0,
+    currency: 'IDR',
+    status: 'on-track',
+    statusText: 'on track',
+    color: '#000000',
+    backing: 'manual',
+    ...overrides,
+  }
+}
+
+function snapshot(overrides: Partial<Snapshot>): Snapshot {
+  return {
+    id: '2026-06',
+    month: '2026-06',
+    dateISO: '2026-06-30T00:00:00.000Z',
+    netWorthIdr: 0,
+    cashIdr: 0,
+    portfolioIdr: 0,
+    debtIdr: 0,
+    investedIdr: 0,
+    recordedAt: 0,
+    ...overrides,
+  }
+}
+
+// year/month0 convention throughout: July 2026 == (2026, 6)
+const Y = 2026
+const M0 = 6
+
+describe('goalContribution', () => {
+  it('manual: reports not-tracked, never a number', () => {
+    const g = goal({ backing: 'manual' })
+    const result = goalContribution(g, [g], [], 0, [], fx, Y, M0)
+    expect(result).toEqual({ kind: 'not-tracked' })
+  })
+
+  it('pocket: nets transfers in and out of the goal pocket during the month', () => {
+    const g = goal({ backing: 'pocket', pocketAccountId: 'trip-pocket' })
+    const txns: Transaction[] = [
+      txn({ id: 'in1', type: 'transfer', accountId: 'bca', toAccountId: 'trip-pocket', amount: 500_000, date: '2026-07-10' }),
+      txn({ id: 'out1', type: 'transfer', accountId: 'trip-pocket', toAccountId: 'bca', amount: 150_000, date: '2026-07-15' }),
+      // Different month — must be excluded.
+      txn({ id: 'in-june', type: 'transfer', accountId: 'bca', toAccountId: 'trip-pocket', amount: 999_999, date: '2026-06-20' }),
+    ]
+    const result = goalContribution(g, [g], txns, 0, [], fx, Y, M0)
+    expect(result).toEqual({ kind: 'tracked', amountIdr: 350_000 })
+  })
+
+  it('pocket: no transfers this month reports tracked zero (not not-tracked)', () => {
+    const g = goal({ backing: 'pocket', pocketAccountId: 'trip-pocket' })
+    const result = goalContribution(g, [g], [], 0, [], fx, Y, M0)
+    expect(result).toEqual({ kind: 'tracked', amountIdr: 0 })
+  })
+
+  it('pocket: converts a non-IDR transfer leg using fx', () => {
+    const g = goal({ backing: 'pocket', pocketAccountId: 'usd-pocket' })
+    const txns: Transaction[] = [
+      txn({ type: 'transfer', accountId: 'wise', toAccountId: 'usd-pocket', amount: 100, currency: 'USD', date: '2026-07-05' }),
+    ]
+    const result = goalContribution(g, [g], txns, 0, [], fx, Y, M0)
+    expect(result).toEqual({ kind: 'tracked', amountIdr: 100 * 16_000 })
+  })
+
+  it('portfolio: weighted share of the invested-amount increase since last month', () => {
+    const g1 = goal({ id: 'g1', backing: 'portfolio', weight: 30 })
+    const g2 = goal({ id: 'g2', backing: 'portfolio', weight: 70 })
+    const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
+    // invested grew 10,000,000 -> 13,000,000 this month = 3,000,000 real inflow
+    const result1 = goalContribution(g1, [g1, g2], [], 13_000_000, [prev], fx, Y, M0)
+    const result2 = goalContribution(g2, [g1, g2], [], 13_000_000, [prev], fx, Y, M0)
+    expect(result1).toEqual({ kind: 'tracked', amountIdr: 0.3 * 3_000_000 })
+    expect(result2).toEqual({ kind: 'tracked', amountIdr: 0.7 * 3_000_000 })
+  })
+
+  it('portfolio: reports zero when only market value moved, not invested amount', () => {
+    const g1 = goal({ id: 'g1', backing: 'portfolio', weight: 100 })
+    const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
+    // currentInvestedIdr unchanged from last month even though market value (not modeled here) moved.
+    const result = goalContribution(g1, [g1], [], 10_000_000, [prev], fx, Y, M0)
+    expect(result).toEqual({ kind: 'tracked', amountIdr: 0 })
+  })
+
+  it('portfolio: guards divide-by-zero when there are no portfolio-backed goals', () => {
+    const manualOnly = goal({ id: 'g2', backing: 'manual', weight: 70 })
+    const g1 = goal({ id: 'g1', backing: 'portfolio', weight: 30 })
+    const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
+    const result = goalContribution(g1, [manualOnly], [], 13_000_000, [prev], fx, Y, M0)
+    expect(result).toEqual({ kind: 'tracked', amountIdr: 0 })
+  })
+})
+
+describe('portfolioInflowIdr', () => {
+  it('is the increase in invested amount since last month, floored at 0', () => {
+    const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
+    expect(portfolioInflowIdr(13_000_000, [prev], Y, M0)).toBe(3_000_000)
+  })
+
+  it('never goes negative when invested amount decreased (e.g. a sell)', () => {
+    const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
+    expect(portfolioInflowIdr(4_000_000, [prev], Y, M0)).toBe(0)
+  })
+
+  it('is 0 when there is no prior-month snapshot to compare against', () => {
+    expect(portfolioInflowIdr(13_000_000, [], Y, M0)).toBe(0)
+  })
+
+  it('is 0 when the prior snapshot predates investedIdr tracking (field missing)', () => {
+    const legacy = snapshot({ month: '2026-06' })
+    delete (legacy as Partial<Snapshot>).investedIdr
+    expect(portfolioInflowIdr(13_000_000, [legacy], Y, M0)).toBe(0)
+  })
+})
+
+describe('contributedThisMonthIdr', () => {
+  it('sums tracked contributions and flags when a manual goal is excluded', () => {
+    const gPocket = goal({ id: 'g1', backing: 'pocket', pocketAccountId: 'trip-pocket', weight: 40 })
+    const gManual = goal({ id: 'g2', backing: 'manual', weight: 60 })
+    const txns: Transaction[] = [
+      txn({ type: 'transfer', accountId: 'bca', toAccountId: 'trip-pocket', amount: 500_000, date: '2026-07-10' }),
+    ]
+    const result = contributedThisMonthIdr([gPocket, gManual], txns, 0, [], fx, Y, M0)
+    expect(result).toEqual({ totalIdr: 500_000, hasUntracked: true })
+  })
+
+  it('hasUntracked is false when every goal is measurable', () => {
+    const gPocket = goal({ id: 'g1', backing: 'pocket', pocketAccountId: 'trip-pocket', weight: 100 })
+    const result = contributedThisMonthIdr([gPocket], [], 0, [], fx, Y, M0)
+    expect(result).toEqual({ totalIdr: 0, hasUntracked: false })
+  })
+})

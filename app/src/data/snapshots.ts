@@ -16,6 +16,11 @@ export interface Snapshot {
   cashIdr: number
   portfolioIdr: number
   debtIdr: number
+  /** Sum of holdings' cost basis (`invested`) in IDR at snapshot time. Unlike `portfolioIdr`, this
+   *  moves only when real money goes into (or out of) the portfolio — not when market prices do.
+   *  Snapshots written before this field existed won't have it; treat as unknown, not 0.
+   *  Used by `data/contributions.ts` to measure a month's actual portfolio inflow. */
+  investedIdr: number
   recordedAt: number
 }
 
@@ -35,14 +40,16 @@ export function computeSnapshot(
   now: Date = new Date()
 ): Snapshot {
   const month = monthKey(now)
+  const totals = portfolioTotals(holdings, fx, cryptoUsd)
   return {
     id: month,
     month,
     dateISO: now.toISOString(),
     netWorthIdr: netWorthIdr(accounts, holdings, txns, fx, cryptoUsd),
     cashIdr: cashOnHandIdr(accounts, txns, fx),
-    portfolioIdr: portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr,
+    portfolioIdr: totals.currentValueIdr,
     debtIdr: debtIdr(accounts, txns, fx),
+    investedIdr: totals.investedIdr,
     recordedAt: Date.now(),
   }
 }

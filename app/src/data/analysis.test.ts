@@ -218,6 +218,7 @@ describe('netWorthTrend', () => {
       cashIdr: 0,
       portfolioIdr: 0,
       debtIdr: 0,
+      investedIdr: 0,
       recordedAt: 0,
       ...overrides,
     }

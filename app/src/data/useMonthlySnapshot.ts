@@ -34,7 +34,7 @@ export function useMonthlySnapshot() {
     try {
       const { fx, cryptoUsd } = liveInputs()
       const snapshot = computeSnapshot(accounts, holdings, txns, fx, cryptoUsd)
-      const fingerprint = `${snapshot.id}:${snapshot.netWorthIdr}:${snapshot.cashIdr}:${snapshot.portfolioIdr}:${snapshot.debtIdr}`
+      const fingerprint = `${snapshot.id}:${snapshot.netWorthIdr}:${snapshot.cashIdr}:${snapshot.portfolioIdr}:${snapshot.investedIdr}:${snapshot.debtIdr}`
       if (fingerprint === lastWritten.current) return
       lastWritten.current = fingerprint
 
