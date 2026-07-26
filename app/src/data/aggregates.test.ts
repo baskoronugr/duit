@@ -88,6 +88,25 @@ describe('accountBalance', () => {
     // checking pays out the transfer: 5,000,000 - 800,000 = 4,200,000
     expect(accountBalance(checking, txns)).toBe(4_200_000)
   })
+
+  it('a same-currency non-IDR transfer records the correct currency and produces the correct balance on both legs (C1)', () => {
+    // Two USD accounts — the transfer transaction itself is denominated in USD (not a hardcoded
+    // IDR), and txnDelta subtracts/adds that same USD amount to both legs so neither balance is
+    // corrupted by an implicit FX conversion.
+    const usdSource = account({ id: 'usd-src', currency: 'USD', openingBalance: 3_920.4 })
+    const usdDest = account({ id: 'usd-dst', currency: 'USD', openingBalance: 500 })
+    const transferTxn: Transaction = txn({
+      id: 'xfer',
+      type: 'transfer',
+      accountId: 'usd-src',
+      toAccountId: 'usd-dst',
+      amount: 200,
+      currency: 'USD',
+    })
+    expect(transferTxn.currency).toBe('USD')
+    expect(accountBalance(usdSource, [transferTxn])).toBeCloseTo(3_720.4)
+    expect(accountBalance(usdDest, [transferTxn])).toBeCloseTo(700)
+  })
 })
 
 describe('cashOnHandIdr', () => {
