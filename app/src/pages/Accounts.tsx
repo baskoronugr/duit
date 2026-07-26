@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Plus, ChevronDown, CreditCard as CardIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
@@ -8,7 +8,7 @@ import { AddAccountForm } from '../components/AddAccountForm'
 import { formatAmount } from '../data/currency'
 import type { Account, Transaction } from '../data/mockData'
 import { useCollection } from '../data/useCollection'
-import { accountBalance, moneyMap, liveInputs, type MoneyMapEntry, type MoneyMapPocket } from '../data/aggregates'
+import { accountBalance, moneyMap, liveInputs, creditCardUsage, type MoneyMapEntry, type MoneyMapPocket } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
 import { parseDueDay } from '../data/recurring'
 
@@ -227,13 +227,28 @@ export function Accounts() {
                 </div>
               </div>
             </div>
-            <div className="mt-3.5">
-              <ProgressBar percent={(Math.abs(cardBalance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
-            </div>
-            <div className="mt-[7px] flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
-              <div>{Math.round((Math.abs(cardBalance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, 'IDR')} limit</div>
-              <div>available {formatAmount(card.creditLimit! - Math.abs(cardBalance), 'IDR')}</div>
-            </div>
+            {(() => {
+              const usage = creditCardUsage(cardBalance, card.creditLimit)
+              return usage ? (
+                <>
+                  <div className="mt-3.5">
+                    <ProgressBar percent={usage.percent} color="#B44CF6" height={6} />
+                  </div>
+                  <div className="mt-[7px] flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
+                    <div>{Math.round(usage.percent)}% of {formatAmount(card.creditLimit!, 'IDR')} limit</div>
+                    <div>available {formatAmount(usage.available, 'IDR')}</div>
+                  </div>
+                </>
+              ) : (
+                <div className="mt-3.5 text-[11px]" style={{ color: '#F59E0B' }}>
+                  No credit limit set —{' '}
+                  <Link to={`/accounts/${card.id}/edit`} style={{ textDecoration: 'underline' }}>
+                    add one
+                  </Link>{' '}
+                  to see utilization.
+                </div>
+              )
+            })()}
             <div className="mt-3 flex items-center justify-between">
               <div
                 className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold"

@@ -31,6 +31,7 @@ import {
   liveInputs,
   accountBalance,
   goalSaved,
+  creditCardUsage,
   type MonthlySpending,
 } from '../data/aggregates'
 import type { FxToIdr } from '../data/prices'
@@ -690,6 +691,7 @@ function RecentTransactionsCard({ txns, className = 'mt-4' }: { txns: Transactio
 
 function CreditCardPanel({ card, txns, className = 'mt-4' }: { card: Account; txns: Transaction[]; className?: string }) {
   const cardBalance = accountBalance(card, txns)
+  const usage = creditCardUsage(cardBalance, card.creditLimit)
   return (
     <Surface className={className} style={{ containerType: 'inline-size' }}>
       <div className="flex items-baseline justify-between">
@@ -709,15 +711,27 @@ function CreditCardPanel({ card, txns, className = 'mt-4' }: { card: Account; tx
           {formatAmount(cardBalance, card.currency)}
         </div>
       </div>
-      <div className="mt-2.5">
-        <ProgressBar percent={(Math.abs(cardBalance) / card.creditLimit!) * 100} color="#B44CF6" height={6} />
-      </div>
-      <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
-        <div>
-          {Math.round((Math.abs(cardBalance) / card.creditLimit!) * 100)}% of {formatAmount(card.creditLimit!, card.currency)} limit
+      {usage ? (
+        <>
+          <div className="mt-2.5">
+            <ProgressBar percent={usage.percent} color="#B44CF6" height={6} />
+          </div>
+          <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
+            <div>
+              {Math.round(usage.percent)}% of {formatAmount(card.creditLimit!, card.currency)} limit
+            </div>
+            <div>available {formatAmount(usage.available, card.currency)}</div>
+          </div>
+        </>
+      ) : (
+        <div className="mt-2.5 text-[11px]" style={{ color: '#F59E0B' }}>
+          No credit limit set —{' '}
+          <Link to={`/accounts/${card.id}/edit`} style={{ textDecoration: 'underline' }}>
+            add one
+          </Link>{' '}
+          to see utilization.
         </div>
-        <div>available {formatAmount(card.creditLimit! - Math.abs(cardBalance), card.currency)}</div>
-      </div>
+      )}
     </Surface>
   )
 }

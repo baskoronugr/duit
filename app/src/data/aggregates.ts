@@ -52,6 +52,25 @@ export function debtIdr(accounts: Account[], txns: Transaction[], fx: FxToIdr): 
   return total
 }
 
+export interface CreditCardUsage {
+  /** Utilization as a percent of the card's limit (can exceed 100 if overspent). */
+  percent: number
+  /** Remaining headroom before hitting the limit, in the card's own currency (negative if over). */
+  available: number
+}
+
+/**
+ * Credit-card utilization derived from its balance and limit. Returns `null` when the card has no
+ * usable limit (undefined, zero, or negative) instead of dividing by it — `AddAccountForm` now
+ * requires a positive limit on creation, but older/edited data can still lack one, and a bare
+ * `balance / creditLimit!` renders `Infinity%`/`NaN%` and a `width: Infinity%` progress bar.
+ */
+export function creditCardUsage(balance: number, creditLimit: number | undefined): CreditCardUsage | null {
+  if (creditLimit === undefined || creditLimit <= 0) return null
+  const used = Math.abs(balance)
+  return { percent: (used / creditLimit) * 100, available: creditLimit - used }
+}
+
 export interface MoneyMapPocket {
   account: Account
   /** Balance in the pocket's own currency. */

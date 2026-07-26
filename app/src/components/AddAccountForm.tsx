@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Landmark, CreditCard, Wallet, Layers, Banknote, Check, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Surface } from './Screen'
-import type { CurrencyCode } from '../data/currency'
+import { parseShorthandAmount, type CurrencyCode } from '../data/currency'
 import type { Account } from '../data/mockData'
 import { putAccount } from '../data/db'
 
@@ -42,11 +42,14 @@ export function AddAccountForm({
   const [currency, setCurrency] = useState<CurrencyCode>('IDR')
   const [owner, setOwner] = useState<'Bas' | 'Tere'>('Bas')
   const [parentId, setParentId] = useState('')
+  const [creditLimitText, setCreditLimitText] = useState('')
 
   const banks = accounts.filter((a) => a.type === 'bank')
+  const parsedCreditLimit = parseShorthandAmount(creditLimitText)
+  const canSave = !!name.trim() && (type !== 'credit_card' || (parsedCreditLimit !== null && parsedCreditLimit > 0))
 
   async function save() {
-    if (!name.trim()) return
+    if (!canSave) return
     const meta = typeMeta(type)
     const account: Account = {
       id: `${type}-${Date.now()}`,
@@ -60,11 +63,12 @@ export function AddAccountForm({
       owner,
       color: meta.color,
       ...(type === 'pocket' && parentId ? { parentId } : {}),
-      ...(type === 'credit_card' ? { creditLimit: 0 } : {}),
+      ...(type === 'credit_card' ? { creditLimit: parsedCreditLimit! } : {}),
     }
     await putAccount(account)
     setName('')
     setParentId('')
+    setCreditLimitText('')
     onAdded()
   }
 
@@ -133,6 +137,24 @@ export function AddAccountForm({
         </>
       )}
 
+      {type === 'credit_card' && (
+        <>
+          <div className="mt-4 text-[11px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
+            Credit limit
+          </div>
+          <input
+            value={creditLimitText}
+            onChange={(e) => setCreditLimitText(e.target.value)}
+            placeholder="25m"
+            className="mt-2 w-full rounded-[14px] border px-4 py-3 text-[14px] tnum outline-none"
+            style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+          />
+          <div className="mt-1.5 text-[11px]" style={{ color: 'var(--text-3)' }}>
+            Required — used to show how much of the card is used up.
+          </div>
+        </>
+      )}
+
       <div className="mt-4 flex gap-3">
         <div className="flex-1">
           <div className="text-[11px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
@@ -176,7 +198,8 @@ export function AddAccountForm({
 
       <button
         onClick={() => void save()}
-        className="mt-5 flex h-13 w-full items-center justify-center gap-2 rounded-full py-3.5 text-[14px] font-bold text-white shadow-[0_10px_26px_rgba(124,58,237,0.4)]"
+        disabled={!canSave}
+        className="mt-5 flex h-13 w-full items-center justify-center gap-2 rounded-full py-3.5 text-[14px] font-bold text-white shadow-[0_10px_26px_rgba(124,58,237,0.4)] disabled:opacity-40"
         style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
       >
         <Check size={18} strokeWidth={2.4} /> Add {typeMeta(type).label.toLowerCase()}

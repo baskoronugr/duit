@@ -14,6 +14,7 @@ import {
   budgetsWithDerivedSpent,
   goalSaved,
   savingsPlan,
+  creditCardUsage,
 } from './aggregates'
 import type { Account, Transaction, Holding, BudgetCategory, Goal } from './mockData'
 import type { FxToIdr, PriceOverride } from './prices'
@@ -106,6 +107,33 @@ describe('accountBalance', () => {
     expect(transferTxn.currency).toBe('USD')
     expect(accountBalance(usdSource, [transferTxn])).toBeCloseTo(3_720.4)
     expect(accountBalance(usdDest, [transferTxn])).toBeCloseTo(700)
+  })
+})
+
+describe('creditCardUsage', () => {
+  it('computes percent used and remaining headroom for a normal limit', () => {
+    const usage = creditCardUsage(-2_400_000, 25_000_000)
+    expect(usage).not.toBeNull()
+    expect(usage!.percent).toBeCloseTo(9.6)
+    expect(usage!.available).toBe(22_600_000)
+  })
+
+  it('returns null (not Infinity%) when creditLimit is 0', () => {
+    expect(creditCardUsage(-2_400_000, 0)).toBeNull()
+  })
+
+  it('returns null (not NaN%) when creditLimit is undefined', () => {
+    expect(creditCardUsage(0, undefined)).toBeNull()
+  })
+
+  it('returns null for a negative limit', () => {
+    expect(creditCardUsage(-1000, -5)).toBeNull()
+  })
+
+  it('percent can exceed 100 when overspent, and available goes negative', () => {
+    const usage = creditCardUsage(-30_000_000, 25_000_000)
+    expect(usage!.percent).toBeCloseTo(120)
+    expect(usage!.available).toBe(-5_000_000)
   })
 })
 
