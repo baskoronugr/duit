@@ -94,6 +94,7 @@ export function Accounts() {
             height: 180,
             background: 'linear-gradient(140deg,#B44CF6,#7C3AED)',
             zIndex: 3,
+            containerType: 'inline-size',
           }}
         >
           <div className="flex items-center justify-between">
@@ -101,7 +102,12 @@ export function Accounts() {
             <div className="text-[13px] font-semibold tracking-[2px] tnum text-white/90">**** 4482</div>
           </div>
           <div className="mt-5.5 text-[11.5px] text-white/75">Balance</div>
-          <div className="mt-0.5 text-[28px] font-extrabold tnum text-white">{formatAmount(bcaBalance, 'IDR')}</div>
+          <div
+            className="mt-0.5 truncate font-extrabold tnum text-white"
+            style={{ fontSize: 'clamp(18px, 12px + 4.5cqw, 28px)' }}
+          >
+            {formatAmount(bcaBalance, 'IDR')}
+          </div>
           <div className="mt-3.5 flex items-center justify-between">
             <div className="text-[11.5px] text-white/80">Bas · shared use</div>
             <div className="flex">
@@ -141,7 +147,7 @@ export function Accounts() {
           <div className="mt-4 text-xs font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
             Credit cards
           </div>
-          <Surface className="mt-2.5" style={{ borderColor: 'rgba(248,113,113,.25)' }}>
+          <Surface className="mt-2.5" style={{ borderColor: 'rgba(248,113,113,.25)', containerType: 'inline-size' }}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div
@@ -157,11 +163,14 @@ export function Accounts() {
                   </div>
                 </div>
               </div>
-              <div className="text-right">
+              <div className="min-w-0 text-right">
                 <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
                   owed
                 </div>
-                <div className="text-[15px] font-extrabold tnum" style={{ color: '#F87171' }}>
+                <div
+                  className="truncate font-extrabold tnum"
+                  style={{ color: '#F87171', fontSize: 'clamp(13px, 10px + 2.5cqw, 15px)' }}
+                >
                   {formatAmount(Math.abs(cardBalance), 'IDR')}
                 </div>
               </div>

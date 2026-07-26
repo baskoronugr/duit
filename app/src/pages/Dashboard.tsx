@@ -249,7 +249,7 @@ function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon,
   return (
     <div
       className="rounded-[24px] p-5 shadow-[0_16px_40px_rgba(124,58,237,0.28)]"
-      style={{ background: gradient, cursor: blurred ? 'pointer' : undefined }}
+      style={{ background: gradient, cursor: blurred ? 'pointer' : undefined, containerType: 'inline-size' }}
       onClick={blurred ? onReveal : undefined}
       role={blurred ? 'button' : undefined}
       tabIndex={blurred ? 0 : undefined}
@@ -292,7 +292,10 @@ function HeroSlide({ label, amount, sub, footLabel, badge, gradient, icon: Icon,
           <Icon size={14} strokeWidth={2} color="#fff" />
         </div>
       </div>
-      <div className="mt-2.5 text-[32px] font-extrabold tracking-[-0.5px] text-white tnum">
+      <div
+        className="mt-2.5 truncate font-extrabold tracking-[-0.5px] text-white tnum"
+        style={{ fontSize: 'clamp(20px, 14px + 4cqw, 32px)' }}
+      >
         <Hidden revealed={revealed}>{amount}</Hidden>
       </div>
       <div className="mt-1 text-[11px] tnum text-white/75">{sub}</div>
@@ -614,18 +617,21 @@ function RecentTransactionsCard({ txns, className = 'mt-4' }: { txns: Transactio
 function CreditCardPanel({ card, txns, className = 'mt-4' }: { card: Account; txns: Transaction[]; className?: string }) {
   const cardBalance = accountBalance(card, txns)
   return (
-    <Surface className={className}>
+    <Surface className={className} style={{ containerType: 'inline-size' }}>
       <div className="flex items-baseline justify-between">
         <div className="text-[14px] font-bold">Credit card</div>
         <div className="text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
           due {card.dueDate}
         </div>
       </div>
-      <div className="mt-2.5 flex items-baseline justify-between">
-        <div className="text-[12.5px]" style={{ color: 'var(--text-2)' }}>
+      <div className="mt-2.5 flex items-baseline justify-between gap-2">
+        <div className="min-w-0 truncate text-[12.5px]" style={{ color: 'var(--text-2)' }}>
           {card.name} · {card.masked}
         </div>
-        <div className="text-[15px] font-bold tnum" style={{ color: '#F87171' }}>
+        <div
+          className="shrink-0 truncate font-bold tnum"
+          style={{ color: '#F87171', fontSize: 'clamp(13px, 10px + 2cqw, 15px)' }}
+        >
           {formatAmount(cardBalance, card.currency)}
         </div>
       </div>
