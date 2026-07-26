@@ -294,6 +294,23 @@ export function getHoldingOverride(holdingId: string, overrides: PriceOverride[]
   return findHoldingOverride(holdingId, overrides)
 }
 
+/**
+ * True when a holding's existing manual override should be invalidated because the holding's
+ * `priceCurrency` just changed. `PriceOverride.currency` is captured once, at the moment the
+ * override is saved, and is never re-linked afterwards — if the user later edits the holding's
+ * `priceCurrency` while a dormant override still exists, keeping that override around would make
+ * it silently convert its stored numeric value at the wrong rate from then on. Deleting it forces
+ * the user to re-enter the price under the new currency next time they set one, which is safer
+ * than guessing a conversion.
+ */
+export function shouldInvalidateHoldingOverride(
+  override: PriceOverride | undefined,
+  oldCurrency: CurrencyCode,
+  newCurrency: CurrencyCode
+): boolean {
+  return !!override && oldCurrency !== newCurrency
+}
+
 /** Cached FX rates if present, else the offline default — before any manual override. */
 export function getFeedFxToIdr(storage?: Storage): FxToIdr {
   const cached = readCache(storage)

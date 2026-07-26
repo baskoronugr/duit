@@ -17,6 +17,7 @@ import {
   findHoldingOverride,
   findFxOverride,
   fxRateInfo,
+  shouldInvalidateHoldingOverride,
   type PriceOverride,
 } from './prices'
 
@@ -338,6 +339,27 @@ describe('getFxToIdr with overrides (resolution order: manual > live/cached feed
   it('with nothing cached and no override, falls back to DEFAULT_FX', () => {
     const storage = makeFakeStorage()
     expect(getFxToIdr(storage, [])).toEqual(DEFAULT_FX)
+  })
+})
+
+describe('shouldInvalidateHoldingOverride', () => {
+  it('is false when there is no override to invalidate', () => {
+    expect(shouldInvalidateHoldingOverride(undefined, 'USD', 'IDR')).toBe(false)
+  })
+
+  it('is false when priceCurrency is unchanged, even with an active override', () => {
+    const override = holdingOverride({ currency: 'USD' })
+    expect(shouldInvalidateHoldingOverride(override, 'USD', 'USD')).toBe(false)
+  })
+
+  it('is true when priceCurrency changed while an override is active — it would otherwise convert at a stale rate', () => {
+    const override = holdingOverride({ currency: 'USD' })
+    expect(shouldInvalidateHoldingOverride(override, 'USD', 'IDR')).toBe(true)
+  })
+
+  it('is true regardless of which currencies are involved, as long as they differ and an override exists', () => {
+    const override = holdingOverride({ currency: 'IDR' })
+    expect(shouldInvalidateHoldingOverride(override, 'IDR', 'SGD')).toBe(true)
   })
 })
 
