@@ -56,14 +56,29 @@ export function parseCoinGecko(json: unknown, ids: string[]): Record<string, num
   return out
 }
 
+/** A plain, non-null, non-array object — the shape both `fxToIdr` and `cryptoUsd` must have. */
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * A cached snapshot is only usable if `fxToIdr` and `cryptoUsd` are both present and object-shaped
+ * — a corrupted/partial cache entry (missing field, wrong type, `null`, or a top-level array) is
+ * rejected here rather than handed to callers with `undefined` fields.
+ */
+function isValidSnapshot(value: unknown): value is PricesSnapshot {
+  if (!isPlainRecord(value)) return false
+  return isPlainRecord(value.fxToIdr) && isPlainRecord(value.cryptoUsd)
+}
+
 function readCache(storage?: Storage): PricesSnapshot | null {
   const s = storage ?? safeLocalStorage()
   if (!s) return null
   try {
     const raw = s.getItem(CACHE_KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as PricesSnapshot
-    if (!parsed || typeof parsed !== 'object') return null
+    const parsed: unknown = JSON.parse(raw)
+    if (!isValidSnapshot(parsed)) return null
     return parsed
   } catch {
     return null

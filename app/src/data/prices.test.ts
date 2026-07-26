@@ -121,6 +121,58 @@ describe('refreshPrices', () => {
   })
 })
 
+describe('readCache validation (via getFxToIdr/getCryptoUsd/getPricesMeta)', () => {
+  it('treats a cache entry missing fxToIdr as a miss, falling back to DEFAULT_FX', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ cryptoUsd: { bitcoin: 65_000 }, fetchedAt: Date.now() }))
+
+    expect(getFxToIdr(storage)).toEqual(DEFAULT_FX)
+    expect(getPricesMeta(storage)).toEqual({ fetchedAt: null, stale: true })
+  })
+
+  it('treats a cache entry missing cryptoUsd as a miss', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: DEFAULT_FX, fetchedAt: Date.now() }))
+
+    expect(getCryptoUsd('bitcoin', storage)).toBeUndefined()
+    expect(getPricesMeta(storage)).toEqual({ fetchedAt: null, stale: true })
+  })
+
+  it('treats fxToIdr/cryptoUsd of the wrong shape (not objects) as a miss', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: 'nope', cryptoUsd: 'also nope', fetchedAt: Date.now() }))
+
+    expect(getFxToIdr(storage)).toEqual(DEFAULT_FX)
+    expect(getCryptoUsd('bitcoin', storage)).toBeUndefined()
+  })
+
+  it('treats null fxToIdr/cryptoUsd as a miss (typeof null === "object" but it is not object-shaped data)', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: null, cryptoUsd: null, fetchedAt: Date.now() }))
+
+    expect(getFxToIdr(storage)).toEqual(DEFAULT_FX)
+    expect(getPricesMeta(storage)).toEqual({ fetchedAt: null, stale: true })
+  })
+
+  it('treats a top-level array (typeof "object" but not a valid snapshot shape) as a miss', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify([1, 2, 3]))
+
+    expect(getFxToIdr(storage)).toEqual(DEFAULT_FX)
+    expect(getPricesMeta(storage)).toEqual({ fetchedAt: null, stale: true })
+  })
+
+  it('still accepts a well-formed cached snapshot', () => {
+    const storage = makeFakeStorage()
+    const fetchedAt = Date.now()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: DEFAULT_FX, cryptoUsd: { bitcoin: 65_000 }, fetchedAt }))
+
+    expect(getFxToIdr(storage)).toEqual(DEFAULT_FX)
+    expect(getCryptoUsd('bitcoin', storage)).toBe(65_000)
+    expect(getPricesMeta(storage).fetchedAt).toBe(fetchedAt)
+  })
+})
+
 describe('getPricesMeta', () => {
   it('reports stale:true and fetchedAt:null when nothing is cached', () => {
     const storage = makeFakeStorage()
