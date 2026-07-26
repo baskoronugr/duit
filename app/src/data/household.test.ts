@@ -349,6 +349,35 @@ describe('settleAccounts', () => {
     expect(result.from).toBeUndefined()
     expect(result.to?.id).toBe('bas-bank')
   })
+
+  // Regression: the settle amount is always an IDR figure and buildSettleTransaction always
+  // writes currency: 'IDR', but accountBalance ignores Transaction.currency for transfers and
+  // subtracts the raw amount from a balance denominated in account.currency. Picking a non-IDR
+  // account here would silently corrupt that account's balance by the FX rate.
+  it('returns undefined when the owner has no IDR account (only a USD account)', () => {
+    const usdOnly: Account[] = [account({ id: 'bas-usd', owner: 'Bas', type: 'bank', currency: 'USD' })]
+    const result = settleAccounts('Bas', 'Tere', [...usdOnly, ...accounts.filter((a) => a.owner === 'Tere')])
+    expect(result.from).toBeUndefined()
+  })
+
+  it('picks the IDR account when the owner has both a USD and an IDR account', () => {
+    const mixed: Account[] = [
+      account({ id: 'bas-usd', owner: 'Bas', type: 'bank', currency: 'USD' }),
+      account({ id: 'bas-idr', owner: 'Bas', type: 'bank', currency: 'IDR' }),
+    ]
+    const result = settleAccounts('Bas', 'Tere', [...mixed, ...accounts.filter((a) => a.owner === 'Tere')])
+    expect(result.from?.id).toBe('bas-idr')
+  })
+
+  it('still prefers a liquid IDR account over an IDR credit card (type-priority ordering holds among IDR accounts)', () => {
+    const mixed: Account[] = [
+      account({ id: 'bas-usd-bank', owner: 'Bas', type: 'bank', currency: 'USD' }),
+      account({ id: 'bas-idr-card', owner: 'Bas', type: 'credit_card', currency: 'IDR' }),
+      account({ id: 'bas-idr-pocket', owner: 'Bas', type: 'pocket', currency: 'IDR' }),
+    ]
+    const result = settleAccounts('Bas', 'Tere', [...mixed, ...accounts.filter((a) => a.owner === 'Tere')])
+    expect(result.from?.id).toBe('bas-idr-pocket')
+  })
 })
 
 describe('buildSettleTransaction', () => {

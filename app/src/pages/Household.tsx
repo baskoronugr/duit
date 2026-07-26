@@ -72,9 +72,9 @@ export function Household() {
         ? 'Already settled for this month — nothing more to transfer.'
         : 'Bas and Tere are settled up — nothing to transfer.'
       : !resolvedAccounts.from
-        ? `${debtor} has no account to settle from.`
+        ? `${debtor} has no IDR account to settle from — an IDR account is needed to settle.`
         : !resolvedAccounts.to
-          ? `${creditor} has no account to receive the transfer.`
+          ? `${creditor} has no IDR account to receive the transfer — an IDR account is needed to settle.`
           : null
   const canSettle = settleDisabledReason === null
 

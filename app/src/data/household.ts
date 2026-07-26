@@ -219,8 +219,18 @@ export function goalsByOwner(
 
 const ACCOUNT_TYPE_PRIORITY: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash', 'credit_card']
 
+/**
+ * Only considers the owner's IDR accounts: the settle-up amount (`SharedSummary.settleUp.amountIdr`)
+ * is always an IDR figure, and `buildSettleTransaction` always writes `currency: 'IDR'`. Balance
+ * math (`accountBalance` in `aggregates.ts`) ignores `Transaction.currency` for transfers and
+ * subtracts the raw amount from the account's stored balance, which is denominated in
+ * `account.currency` — picking a non-IDR account here would silently corrupt that account's
+ * balance by the FX rate (e.g. a USD account off by 16,000x). Cross-currency transfer legs are
+ * out of scope; if the owner has no IDR account, `settleAccounts` returns undefined and the
+ * caller disables Settle rather than guessing a currency conversion.
+ */
 function primaryAccountFor(owner: HouseholdOwner, accounts: Account[]): Account | undefined {
-  const ownerAccounts = accounts.filter((a) => a.owner === owner)
+  const ownerAccounts = accounts.filter((a) => a.owner === owner && a.currency === 'IDR')
   for (const type of ACCOUNT_TYPE_PRIORITY) {
     const match = ownerAccounts.find((a) => a.type === type)
     if (match) return match
@@ -235,9 +245,10 @@ export interface SettleAccounts {
 
 /**
  * Resolves which accounts a settle-up transfer would use: the debtor's own account (source) and
- * the creditor's own account (destination), preferring liquid account types over a credit card.
- * Either side is undefined when that owner has no account at all — the caller should disable the
- * Settle action in that case rather than creating a half-formed transfer.
+ * the creditor's own account (destination), preferring liquid account types over a credit card,
+ * restricted to IDR accounts (see `primaryAccountFor`). Either side is undefined when that owner
+ * has no IDR account at all — the caller should disable the Settle action in that case rather
+ * than creating a half-formed or currency-corrupting transfer.
  */
 export function settleAccounts(debtor: HouseholdOwner, creditor: HouseholdOwner, accounts: Account[]): SettleAccounts {
   return { from: primaryAccountFor(debtor, accounts), to: primaryAccountFor(creditor, accounts) }
