@@ -7,6 +7,12 @@ import {
   netWorthTrend,
   ownerComparison,
   cashFlowSankey,
+  spendingBuckets,
+  categoryBreakdownWithDelta,
+  categoryDeepDive,
+  byCurrencyBreakdown,
+  categoriesToCsv,
+  type CategorySliceWithDelta,
 } from './analysis'
 import type { Account, Transaction, Holding, BudgetCategory } from './mockData'
 import type { Snapshot } from './snapshots'
@@ -323,5 +329,226 @@ describe('cashFlowSankey', () => {
     const empty: Transaction[] = [txn({ id: 'other-month', type: 'expense', amount: -500_000, date: '2026-06-01' })]
     const data = cashFlowSankey(empty, [], fx, 2026, 6)
     expect(data).toEqual({ nodes: [], links: [] })
+  })
+})
+
+describe('spendingBuckets — daily', () => {
+  const now = new Date('2026-07-15T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'today', amount: -100_000, date: '2026-07-15', type: 'expense' }),
+    txn({ id: 'yesterday', amount: -50_000, date: '2026-07-14', type: 'expense' }),
+    txn({ id: 'oldest-in-window', amount: -10_000, date: '2026-07-02', type: 'expense' }), // oldest of a 14-day window
+    txn({ id: 'too-old', amount: -999_999, date: '2026-07-01', type: 'expense' }), // outside the 14-day window
+  ]
+
+  it('returns `count` daily buckets ending today, oldest to newest', () => {
+    const buckets = spendingBuckets(txns, fx, 'daily', 14, now)
+    expect(buckets).toHaveLength(14)
+    expect(buckets[0].startISO).toBe('2026-07-02')
+    expect(buckets[0].key).toBe('2026-07-02')
+    expect(buckets[13].key).toBe('2026-07-15')
+  })
+
+  it('assigns each day its own spend, excluding transactions outside the window', () => {
+    const buckets = spendingBuckets(txns, fx, 'daily', 14, now)
+    const today = buckets.find((b) => b.key === '2026-07-15')!
+    expect(today.spent).toBe(100_000)
+    const oldest = buckets.find((b) => b.key === '2026-07-02')!
+    expect(oldest.spent).toBe(10_000)
+    const totalSpent = buckets.reduce((s, b) => s + b.spent, 0)
+    expect(totalSpent).toBe(160_000) // excludes the 999,999 from 2026-07-01, one day before the window
+  })
+})
+
+describe('spendingBuckets — weekly', () => {
+  // 2026-07-15 is a Wednesday, so the current (Mon-start) week is 2026-07-13..2026-07-19.
+  const now = new Date('2026-07-15T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'mon-this-week', amount: -100_000, date: '2026-07-13', type: 'expense' }),
+    txn({ id: 'fri-this-week-future', amount: -500_000, date: '2026-07-17', type: 'expense' }), // after `now`
+    txn({ id: 'prev-week', amount: -80_000, date: '2026-07-08', type: 'expense' }),
+  ]
+
+  it('aligns buckets to Monday-start weeks and clips the current (partial) week to `now`', () => {
+    const buckets = spendingBuckets(txns, fx, 'weekly', 4, now)
+    const current = buckets[buckets.length - 1]
+    expect(current.startISO).toBe('2026-07-13')
+    expect(current.endISO).toBe('2026-07-15') // clipped to `now`, not the natural 2026-07-19 week end
+    expect(current.spent).toBe(100_000) // excludes the Friday txn dated after `now`
+  })
+
+  it('gives a full, unclipped range for a prior, fully-elapsed week', () => {
+    const buckets = spendingBuckets(txns, fx, 'weekly', 4, now)
+    const previous = buckets[buckets.length - 2]
+    expect(previous.startISO).toBe('2026-07-06')
+    expect(previous.endISO).toBe('2026-07-12')
+    expect(previous.spent).toBe(80_000)
+  })
+})
+
+describe('spendingBuckets — monthly', () => {
+  const now = new Date('2026-07-15T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'before-now', amount: -200_000, date: '2026-07-10', type: 'expense' }),
+    txn({ id: 'after-now', amount: -900_000, date: '2026-07-20', type: 'expense' }), // same month, after `now`
+    txn({ id: 'june-full', amount: -300_000, date: '2026-06-28', type: 'expense' }),
+  ]
+
+  it('clips the current month to `now`, excluding same-month transactions dated after it', () => {
+    const buckets = spendingBuckets(txns, fx, 'monthly', 3, now)
+    const july = buckets.find((b) => b.key === '2026-07')!
+    expect(july.endISO).toBe('2026-07-15')
+    expect(july.spent).toBe(200_000)
+  })
+
+  it('gives a full natural month range for a fully-elapsed prior month', () => {
+    const buckets = spendingBuckets(txns, fx, 'monthly', 3, now)
+    const june = buckets.find((b) => b.key === '2026-06')!
+    expect(june.startISO).toBe('2026-06-01')
+    expect(june.endISO).toBe('2026-06-30')
+    expect(june.spent).toBe(300_000)
+  })
+})
+
+describe('spendingBuckets — yearly', () => {
+  const now = new Date('2026-07-15T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'this-year', amount: -1_000_000, date: '2026-03-01', type: 'expense' }),
+    txn({ id: 'future-this-year', amount: -5_000_000, date: '2026-12-01', type: 'expense' }), // after `now`
+    txn({ id: 'last-year', amount: -2_000_000, date: '2025-05-01', type: 'expense' }),
+  ]
+
+  it('clips the current year to `now` and gives full ranges for prior years', () => {
+    const buckets = spendingBuckets(txns, fx, 'yearly', 3, now)
+    const y2026 = buckets.find((b) => b.key === '2026')!
+    expect(y2026.endISO).toBe('2026-07-15')
+    expect(y2026.spent).toBe(1_000_000)
+
+    const y2025 = buckets.find((b) => b.key === '2025')!
+    expect(y2025.startISO).toBe('2025-01-01')
+    expect(y2025.endISO).toBe('2025-12-31')
+    expect(y2025.spent).toBe(2_000_000)
+  })
+})
+
+describe('categoryBreakdownWithDelta', () => {
+  const now = new Date('2026-07-25T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'jul-g', category: 'Groceries', amount: -1_200_000, date: '2026-07-05' }),
+    txn({ id: 'jul-d', category: 'Dining', amount: -300_000, date: '2026-07-06' }),
+    txn({ id: 'jun-g', category: 'Groceries', amount: -1_000_000, date: '2026-06-05' }), // prior period, lower
+    txn({ id: 'jun-t', category: 'Transport', amount: -200_000, date: '2026-06-06' }), // prior only — zero this period
+  ]
+  // buckets[0] = June (oldest — no prior bucket available), buckets[1] = July (current)
+  const buckets = spendingBuckets(txns, fx, 'monthly', 2, now)
+
+  it('computes an increase delta vs the previous bucket', () => {
+    const result = categoryBreakdownWithDelta(txns, fx, buckets, 1)
+    const groceries = result.find((c) => c.name === 'Groceries')!
+    // 1,200,000 vs 1,000,000 -> +20%
+    expect(groceries.deltaPct).toBeCloseTo(20, 6)
+  })
+
+  it('returns a null delta when the previous period had zero spend in that category', () => {
+    const result = categoryBreakdownWithDelta(txns, fx, buckets, 1)
+    const dining = result.find((c) => c.name === 'Dining')!
+    expect(dining.deltaPct).toBeNull()
+  })
+
+  it('returns a null delta for every category in the first bucket of the range (no prior period)', () => {
+    const result = categoryBreakdownWithDelta(txns, fx, buckets, 0)
+    expect(result.length).toBeGreaterThan(0)
+    expect(result.every((c) => c.deltaPct === null)).toBe(true)
+  })
+})
+
+describe('categoryDeepDive', () => {
+  const now = new Date('2026-07-25T10:00:00.000Z')
+  const txns: Transaction[] = [
+    txn({ id: 'k1', merchant: 'Kopi Kenangan', category: 'Dining', amount: -38_000, date: '2026-07-18' }),
+    txn({ id: 'k2', merchant: 'Kopi Kenangan', category: 'Dining', amount: -42_000, date: '2026-07-19' }),
+    txn({ id: 'r1', merchant: 'Ichiran Ramen', category: 'Dining', amount: -231_800, date: '2026-07-10' }),
+    txn({ id: 'g1', category: 'Groceries', amount: -600_000, date: '2026-07-05' }),
+    txn({ id: 'jun-d', merchant: 'Kopi Kenangan', category: 'Dining', amount: -100_000, date: '2026-06-15' }), // prior period
+  ]
+  // buckets[0] = June, buckets[1] = July (current)
+  const buckets = spendingBuckets(txns, fx, 'monthly', 2, now)
+
+  it('aggregates period total, share, delta, and txn count for the category', () => {
+    const dive = categoryDeepDive(txns, fx, 'Dining', buckets, 1)
+    expect(dive.amount).toBe(38_000 + 42_000 + 231_800)
+    expect(dive.txnCount).toBe(3)
+    expect(dive.share).toBeCloseTo((dive.amount / (dive.amount + 600_000)) * 100, 6)
+    // vs June's 100,000 -> a large increase
+    expect(dive.deltaPct).toBeGreaterThan(0)
+  })
+
+  it('sorts merchants by total spend descending', () => {
+    const dive = categoryDeepDive(txns, fx, 'Dining', buckets, 1)
+    expect(dive.merchants[0]).toEqual({ name: 'Ichiran Ramen', count: 1, total: 231_800 })
+    expect(dive.merchants[1]).toEqual({ name: 'Kopi Kenangan', count: 2, total: 80_000 })
+  })
+
+  it('returns zeros for a category with no spend in the active period', () => {
+    const dive = categoryDeepDive(txns, fx, 'Subscriptions', buckets, 1)
+    expect(dive.amount).toBe(0)
+    expect(dive.share).toBe(0)
+    expect(dive.merchants).toEqual([])
+    expect(dive.txnCount).toBe(0)
+  })
+
+  it('returns a null delta when the active period is the first bucket (no prior period)', () => {
+    const dive = categoryDeepDive(txns, fx, 'Dining', buckets, 0)
+    expect(dive.deltaPct).toBeNull()
+  })
+})
+
+describe('byCurrencyBreakdown', () => {
+  const accounts: Account[] = [
+    account({ id: 'idr-bank', currency: 'IDR', openingBalance: 50_000_000 }),
+    account({ id: 'usd-bank', currency: 'USD', openingBalance: 1_000 }),
+  ]
+  const holdings: Holding[] = [
+    holding({ id: 'gold', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 12_000_000 }),
+    holding({ id: 'btc', assetClass: 'Crypto', quantity: 0.05, priceCurrency: 'USD', invested: 1_000, currentValue: 1_400 }),
+  ]
+  const cryptoUsd = (coinId: string) => (coinId === 'bitcoin' ? 30_000 : undefined)
+  const txns: Transaction[] = []
+
+  it('groups accounts and holdings by native currency with native + IDR totals', () => {
+    const result = byCurrencyBreakdown(accounts, holdings, txns, fx, cryptoUsd)
+    const idr = result.find((g) => g.currency === 'IDR')!
+    // idr-bank balance 50,000,000 + gold holding 12,000,000
+    expect(idr.nativeTotal).toBe(62_000_000)
+    expect(idr.idrTotal).toBe(62_000_000)
+
+    const usd = result.find((g) => g.currency === 'USD')!
+    // usd-bank balance 1,000 + live btc value 0.05*30,000 = 1,500 -> native total 2,500
+    expect(usd.nativeTotal).toBe(2_500)
+    expect(usd.idrTotal).toBe(2_500 * 16_000)
+  })
+
+  it('shares sum to ~100, weighted by IDR value', () => {
+    const result = byCurrencyBreakdown(accounts, holdings, txns, fx, cryptoUsd)
+    const totalShare = result.reduce((sum, g) => sum + g.share, 0)
+    expect(totalShare).toBeCloseTo(100, 6)
+  })
+
+  it('returns an empty array when there are no accounts or holdings', () => {
+    expect(byCurrencyBreakdown([], [], [], fx, cryptoUsd)).toEqual([])
+  })
+})
+
+describe('categoriesToCsv', () => {
+  it('renders a header row + one row per category, with a blank Change % for a null delta', () => {
+    const rows: CategorySliceWithDelta[] = [
+      { name: 'Groceries', color: '#2DD4BF', amount: 1_200_000, share: 60, deltaPct: 20 },
+      { name: 'Dining', color: '#60A5FA', amount: 800_000, share: 40, deltaPct: null },
+    ]
+    const csv = categoriesToCsv(rows)
+    const lines = csv.split('\r\n')
+    expect(lines[0]).toBe('Category,Amount (IDR),Share %,Change %')
+    expect(lines[1]).toBe('Groceries,1200000,60.0,20.0')
+    expect(lines[2]).toBe('Dining,800000,40.0,')
   })
 })

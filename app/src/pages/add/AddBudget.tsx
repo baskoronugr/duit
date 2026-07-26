@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { AddShell, FieldLabel, TextInput, Pills, SaveButton } from '../../components/AddShell'
 import { parseShorthandAmount, formatAmount } from '../../data/currency'
@@ -12,8 +12,16 @@ const suggestedCategories = [...CATEGORIES.map((c) => c.name), 'Custom…']
 
 export function AddBudget() {
   const navigate = useNavigate()
-  const [category, setCategory] = useState(CATEGORIES[0].name)
-  const [custom, setCustom] = useState('')
+  const [searchParams] = useSearchParams()
+  // Reads `?category=` once on mount so Analysis's "Adjust budget" action (for a category with
+  // no budget yet) doesn't dead-end the user into an unrelated default (see task-4-brief.md).
+  const requestedCategory = searchParams.get('category')
+  const requestedIsCustom = !!requestedCategory && !suggestedCategories.includes(requestedCategory)
+  const [category, setCategory] = useState(() => {
+    if (requestedIsCustom) return 'Custom…'
+    return requestedCategory ?? CATEGORIES[0].name
+  })
+  const [custom, setCustom] = useState(() => (requestedIsCustom ? (requestedCategory as string) : ''))
   const [amount, setAmount] = useState('')
   const [weight, setWeight] = useState(10)
 

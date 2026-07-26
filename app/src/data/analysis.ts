@@ -7,9 +7,11 @@
 import type { Account, Transaction, Holding, BudgetCategory } from './mockData'
 import type { Snapshot } from './snapshots'
 import type { FxToIdr } from './prices'
-import { monthTotals, spentByCategory } from './derive'
-import { holdingValue, netWorthIdr, budgetsWithDerivedSpent } from './aggregates'
-import { CATEGORIES } from './categories'
+import { CRYPTO_IDS } from './prices'
+import type { CurrencyCode } from './currency'
+import { monthTotals, toIdr } from './derive'
+import { holdingValue, netWorthIdr, budgetsWithDerivedSpent, accountBalance } from './aggregates'
+import { CATEGORIES, canonicalCategory } from './categories'
 
 const FALLBACK_CATEGORY_COLOR = '#8E8E99'
 
@@ -34,25 +36,132 @@ export function spendingTrend(
   months = 6,
   now: Date = new Date()
 ): MonthPoint[] {
-  const anchorYear = now.getFullYear()
-  const anchorMonth0 = now.getMonth()
-  const points: MonthPoint[] = []
+  return spendingBuckets(txns, fx, 'monthly', months, now).map((b) => ({
+    month: b.key,
+    label: b.label,
+    spent: b.spent,
+    income: b.income,
+    net: b.net,
+  }))
+}
 
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(anchorYear, anchorMonth0 - i, 1)
-    const year = d.getFullYear()
-    const month0 = d.getMonth()
-    const { spent, income } = monthTotals(txns, year, month0, fx)
-    points.push({
-      month: monthKey(year, month0),
-      label: MONTH_LABELS[month0],
-      spent,
-      income,
-      net: income - spent,
-    })
+export type Granularity = 'daily' | 'weekly' | 'monthly' | 'yearly'
+
+export interface TrendBucket {
+  /** Stable sortable id: 'YYYY-MM-DD' (daily/weekly, week keyed by its Monday), 'YYYY-MM' (monthly), 'YYYY' (yearly). */
+  key: string
+  /** Short axis label, e.g. '20 Jul' / 'Jul' / '2026'. */
+  label: string
+  /** Human-readable period range, e.g. 'Monday, 20 Jul 2026' / '13 Jul – 19 Jul' / 'Jul 2026' / '2026'. */
+  rangeLabel: string
+  /** Inclusive start date, 'YYYY-MM-DD' (local calendar day). */
+  startISO: string
+  /** Inclusive end date, 'YYYY-MM-DD' — clipped to `now` for the most recent (partial) bucket. */
+  endISO: string
+  spent: number
+  income: number
+  net: number
+}
+
+const DEFAULT_BUCKET_COUNT: Record<Granularity, number> = { daily: 14, weekly: 8, monthly: 6, yearly: 5 }
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+function dateOnly(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
+}
+
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
+function addDays(d: Date, n: number): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+}
+
+/** Monday-aligned start of the (Mon-Sun) week containing `d`. */
+function startOfWeek(d: Date): Date {
+  const mondayOffset = (d.getDay() + 6) % 7
+  return addDays(dateOnly(d), -mondayOffset)
+}
+
+/** Sum of expense/income within `[startISO, endISO]` inclusive — transaction dates compare as plain 'YYYY-MM-DD' strings. */
+function rangeTotals(txns: Transaction[], startISO: string, endISO: string, fx: FxToIdr): { spent: number; income: number } {
+  let spent = 0
+  let income = 0
+  for (const t of txns) {
+    const day = t.date.slice(0, 10)
+    if (day < startISO || day > endISO) continue
+    const idr = toIdr(t.amount, t.currency, fx)
+    if (t.type === 'income') income += Math.max(0, idr)
+    else if (t.type === 'expense') spent += Math.abs(idr)
+  }
+  return { spent, income }
+}
+
+/**
+ * Buckets `txns` into `count` consecutive periods of `granularity`, ending at (and including)
+ * `now`, oldest to newest. Every bucket except the most recent spans its full natural period
+ * (e.g. the 1st to the last day of a month); the most recent bucket is clipped to `now` since its
+ * period hasn't fully elapsed yet — this also excludes any same-period transaction dated after
+ * `now` (see the "partial bucket" test cases).
+ */
+export function spendingBuckets(
+  txns: Transaction[],
+  fx: FxToIdr,
+  granularity: Granularity,
+  count: number = DEFAULT_BUCKET_COUNT[granularity],
+  now: Date = new Date()
+): TrendBucket[] {
+  const today = dateOnly(now)
+  const buckets: TrendBucket[] = []
+
+  for (let i = count - 1; i >= 0; i--) {
+    let start: Date
+    let naturalEnd: Date
+    let key: string
+    let label: string
+    let rangeLabel: string
+
+    if (granularity === 'daily') {
+      const d = addDays(today, -i)
+      start = d
+      naturalEnd = d
+      key = ymd(d)
+      label = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+      rangeLabel = d.toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' })
+    } else if (granularity === 'weekly') {
+      start = addDays(startOfWeek(today), -7 * i)
+      naturalEnd = addDays(start, 6)
+      key = ymd(start)
+      label = start.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+      rangeLabel = `${label} – ${naturalEnd.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`
+    } else if (granularity === 'yearly') {
+      const year = today.getFullYear() - i
+      start = new Date(year, 0, 1)
+      naturalEnd = new Date(year, 11, 31)
+      key = String(year)
+      label = String(year)
+      rangeLabel = String(year)
+    } else {
+      const d = new Date(today.getFullYear(), today.getMonth() - i, 1)
+      const year = d.getFullYear()
+      const month0 = d.getMonth()
+      start = new Date(year, month0, 1)
+      naturalEnd = new Date(year, month0 + 1, 0)
+      key = monthKey(year, month0)
+      label = MONTH_LABELS[month0]
+      rangeLabel = `${MONTH_LABELS[month0]} ${year}`
+    }
+
+    const end = i === 0 && today < naturalEnd ? today : naturalEnd
+    const { spent, income } = rangeTotals(txns, ymd(start), ymd(end), fx)
+    buckets.push({ key, label, rangeLabel, startISO: ymd(start), endISO: ymd(end), spent, income, net: income - spent })
   }
 
-  return points
+  return buckets
 }
 
 export interface CategorySlice {
@@ -62,11 +171,8 @@ export interface CategorySlice {
   share: number
 }
 
-/** This-month spend broken down by canonical category, sorted by amount descending. */
-export function categoryBreakdown(txns: Transaction[], fx: FxToIdr, year: number, month0: number): CategorySlice[] {
-  const byCategory = spentByCategory(txns, year, month0, fx)
+function categorySlicesFromAmounts(byCategory: Record<string, number>): CategorySlice[] {
   const total = Object.values(byCategory).reduce((sum, amount) => sum + amount, 0)
-
   return Object.entries(byCategory)
     .map(([name, amount]) => ({
       name,
@@ -75,6 +181,219 @@ export function categoryBreakdown(txns: Transaction[], fx: FxToIdr, year: number
       share: total > 0 ? (amount / total) * 100 : 0,
     }))
     .sort((a, b) => b.amount - a.amount)
+}
+
+function amountsByCategoryInRange(txns: Transaction[], startISO: string, endISO: string, fx: FxToIdr): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const t of txns) {
+    if (t.type !== 'expense') continue
+    const day = t.date.slice(0, 10)
+    if (day < startISO || day > endISO) continue
+    const category = canonicalCategory(t.category)
+    out[category] = (out[category] ?? 0) + Math.abs(toIdr(t.amount, t.currency, fx))
+  }
+  return out
+}
+
+/** This-period spend broken down by canonical category, sorted by amount descending, for an explicit inclusive date range. */
+export function categoryBreakdownForRange(txns: Transaction[], fx: FxToIdr, startISO: string, endISO: string): CategorySlice[] {
+  return categorySlicesFromAmounts(amountsByCategoryInRange(txns, startISO, endISO, fx))
+}
+
+/** This-month spend broken down by canonical category — a thin wrapper over `categoryBreakdownForRange` for the calendar month `[year, month0]`. */
+export function categoryBreakdown(txns: Transaction[], fx: FxToIdr, year: number, month0: number): CategorySlice[] {
+  const start = new Date(year, month0, 1)
+  const end = new Date(year, month0 + 1, 0)
+  return categoryBreakdownForRange(txns, fx, ymd(start), ymd(end))
+}
+
+export interface CategorySliceWithDelta extends CategorySlice {
+  /** % change vs the previous period; null when there's nothing to compare against — no prior
+   *  bucket, or the prior period had zero spend in this category (division by zero isn't a
+   *  meaningful percentage). */
+  deltaPct: number | null
+}
+
+function periodDeltaPct(current: number, previous: number | undefined): number | null {
+  if (previous === undefined || previous <= 0) return null
+  return ((current - previous) / previous) * 100
+}
+
+/**
+ * `categoryBreakdownForRange` for `buckets[activeIndex]`, each row annotated with its
+ * period-over-period % change vs `buckets[activeIndex - 1]`. `buckets[0]` (the first/oldest
+ * bucket in the range) has no prior bucket, so every row's delta is null there.
+ */
+export function categoryBreakdownWithDelta(
+  txns: Transaction[],
+  fx: FxToIdr,
+  buckets: TrendBucket[],
+  activeIndex: number
+): CategorySliceWithDelta[] {
+  const active = buckets[activeIndex]
+  if (!active) return []
+  const current = categoryBreakdownForRange(txns, fx, active.startISO, active.endISO)
+  const prevBucket = activeIndex > 0 ? buckets[activeIndex - 1] : undefined
+  const previous = prevBucket ? categoryBreakdownForRange(txns, fx, prevBucket.startISO, prevBucket.endISO) : null
+
+  return current.map((c) => ({
+    ...c,
+    deltaPct: previous ? periodDeltaPct(c.amount, previous.find((p) => p.name === c.name)?.amount) : null,
+  }))
+}
+
+export interface MerchantStat {
+  name: string
+  count: number
+  total: number
+}
+
+export interface CategoryDeepDive {
+  name: string
+  color: string
+  amount: number
+  share: number
+  deltaPct: number | null
+  /** Spend for this category over the up-to-6 buckets ending at (and including) the active one, oldest to newest. */
+  sparkline: number[]
+  merchants: MerchantStat[]
+  txnCount: number
+}
+
+const TOP_MERCHANTS_LIMIT = 5
+const SPARKLINE_PERIODS = 6
+
+function categoryAmountInRange(txns: Transaction[], categoryName: string, startISO: string, endISO: string, fx: FxToIdr): number {
+  let total = 0
+  for (const t of txns) {
+    if (t.type !== 'expense' || canonicalCategory(t.category) !== categoryName) continue
+    const day = t.date.slice(0, 10)
+    if (day < startISO || day > endISO) continue
+    total += Math.abs(toIdr(t.amount, t.currency, fx))
+  }
+  return total
+}
+
+/**
+ * Deep-dive stats for one category at `buckets[activeIndex]`: period total/share/delta (via
+ * `categoryBreakdownWithDelta`), a trend sparkline over the last up-to-`SPARKLINE_PERIODS`
+ * buckets, and its top merchants by spend within the active period.
+ */
+export function categoryDeepDive(
+  txns: Transaction[],
+  fx: FxToIdr,
+  categoryName: string,
+  buckets: TrendBucket[],
+  activeIndex: number
+): CategoryDeepDive {
+  const active = buckets[activeIndex]
+  const withDelta = categoryBreakdownWithDelta(txns, fx, buckets, activeIndex)
+  const entry = withDelta.find((c) => c.name === categoryName)
+  const color = entry?.color ?? CATEGORIES.find((c) => c.name === categoryName)?.color ?? FALLBACK_CATEGORY_COLOR
+
+  const sparkStart = Math.max(0, activeIndex - (SPARKLINE_PERIODS - 1))
+  const sparkline = active
+    ? buckets.slice(sparkStart, activeIndex + 1).map((b) => categoryAmountInRange(txns, categoryName, b.startISO, b.endISO, fx))
+    : []
+
+  const merchantMap = new Map<string, MerchantStat>()
+  let txnCount = 0
+  if (active) {
+    for (const t of txns) {
+      if (t.type !== 'expense' || canonicalCategory(t.category) !== categoryName) continue
+      const day = t.date.slice(0, 10)
+      if (day < active.startISO || day > active.endISO) continue
+      txnCount += 1
+      const amt = Math.abs(toIdr(t.amount, t.currency, fx))
+      const existing = merchantMap.get(t.merchant) ?? { name: t.merchant, count: 0, total: 0 }
+      existing.count += 1
+      existing.total += amt
+      merchantMap.set(t.merchant, existing)
+    }
+  }
+  const merchants = [...merchantMap.values()].sort((a, b) => b.total - a.total).slice(0, TOP_MERCHANTS_LIMIT)
+
+  return {
+    name: categoryName,
+    color,
+    amount: entry?.amount ?? 0,
+    share: entry?.share ?? 0,
+    deltaPct: entry?.deltaPct ?? null,
+    sparkline,
+    merchants,
+    txnCount,
+  }
+}
+
+export interface CurrencyGroup {
+  currency: CurrencyCode
+  /** Sum in the currency's own units (account balances + holding values, unconverted). */
+  nativeTotal: number
+  idrTotal: number
+  /** Share of the combined IDR total across all currency groups. */
+  share: number
+}
+
+/**
+ * Account balances + holding values grouped by native currency (an account's `currency`, or a
+ * holding's live-priced currency — USD for crypto with a live price, else `priceCurrency`).
+ * Each group carries its native-currency total alongside the IDR-equivalent. Only currencies
+ * actually present in `accounts`/`holdings` are returned — no forced full-currency-list.
+ */
+export function byCurrencyBreakdown(
+  accounts: Account[],
+  holdings: Holding[],
+  txns: Transaction[],
+  fx: FxToIdr,
+  cryptoUsd: (coinId: string) => number | undefined
+): CurrencyGroup[] {
+  const native = new Map<CurrencyCode, number>()
+  const idr = new Map<CurrencyCode, number>()
+
+  for (const a of accounts) {
+    const balance = accountBalance(a, txns)
+    native.set(a.currency, (native.get(a.currency) ?? 0) + balance)
+    idr.set(a.currency, (idr.get(a.currency) ?? 0) + toIdr(balance, a.currency, fx))
+  }
+
+  for (const h of holdings) {
+    const coinId = h.assetClass === 'Crypto' ? CRYPTO_IDS[h.id] : undefined
+    const livePrice = coinId ? cryptoUsd(coinId) : undefined
+    const live = h.assetClass === 'Crypto' && !!coinId && typeof livePrice === 'number'
+    const currency: CurrencyCode = live ? 'USD' : h.priceCurrency
+    const nativeValue = live ? h.quantity * (livePrice as number) : h.currentValue
+    const v = holdingValue(h, fx, cryptoUsd)
+    native.set(currency, (native.get(currency) ?? 0) + nativeValue)
+    idr.set(currency, (idr.get(currency) ?? 0) + v.valueIdr)
+  }
+
+  const totalIdr = [...idr.values()].reduce((sum, v) => sum + v, 0)
+
+  return [...native.keys()]
+    .map((currency) => ({
+      currency,
+      nativeTotal: native.get(currency) ?? 0,
+      idrTotal: idr.get(currency) ?? 0,
+      share: totalIdr > 0 ? ((idr.get(currency) ?? 0) / totalIdr) * 100 : 0,
+    }))
+    .sort((a, b) => b.idrTotal - a.idrTotal)
+}
+
+function csvField(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+export const CATEGORY_CSV_HEADERS = ['Category', 'Amount (IDR)', 'Share %', 'Change %']
+
+/** Renders category rows (with their period-over-period delta) as CSV text — backs Analysis's "Export CSV". */
+export function categoriesToCsv(categories: CategorySliceWithDelta[]): string {
+  const rows = categories.map((c) => [
+    c.name,
+    String(Math.round(c.amount)),
+    c.share.toFixed(1),
+    c.deltaPct === null ? '' : c.deltaPct.toFixed(1),
+  ])
+  return [CATEGORY_CSV_HEADERS, ...rows].map((row) => row.map(csvField).join(',')).join('\r\n')
 }
 
 export interface BudgetPerf {

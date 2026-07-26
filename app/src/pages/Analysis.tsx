@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Download, X } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { BackBar } from '../components/TopBar'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
 import { ProgressBar } from '../components/ProgressBar'
+import { CategoryIcon } from '../components/CategoryIcon'
 import { BarChart } from '../components/charts/BarChart'
 import { LineChart } from '../components/charts/LineChart'
 import { DonutChart } from '../components/charts/DonutChart'
@@ -13,9 +15,22 @@ import type { Account, Transaction, Holding, BudgetCategory } from '../data/mock
 import type { Snapshot } from '../data/snapshots'
 import { useCollection } from '../data/useCollection'
 import { liveInputs } from '../data/aggregates'
-import { matchesOwner } from '../data/derive'
+import { matchesOwner, iconForCategory } from '../data/derive'
 import { usePrices } from '../data/PricesContext'
-import { spendingTrend, categoryBreakdown, budgetPerformance, portfolioAllocation, netWorthTrend, ownerComparison } from '../data/analysis'
+import {
+  budgetPerformance,
+  portfolioAllocation,
+  netWorthTrend,
+  ownerComparison,
+  spendingBuckets,
+  categoryBreakdownWithDelta,
+  categoryDeepDive,
+  byCurrencyBreakdown,
+  categoriesToCsv,
+  type Granularity,
+  type TrendBucket,
+  type CategoryDeepDive,
+} from '../data/analysis'
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -24,9 +39,38 @@ const SPEND_COLOR = '#F87171'
 const BAS_COLOR = '#B44CF6'
 const TERE_COLOR = '#F472B6'
 
+const GRANULARITY_LABEL: Record<Granularity, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' }
+const GRANULARITIES: Granularity[] = ['daily', 'weekly', 'monthly', 'yearly']
+
 function shortMonthLabel(monthKey: string): string {
   const m = Number(monthKey.split('-')[1])
   return MONTH_LABELS[m - 1] ?? monthKey
+}
+
+/** Delta colouring by direction of *spend*: an increase is red, a decrease is green, flat/no-prior-period is `--text-3`. */
+function deltaColor(deltaPct: number | null): string {
+  if (deltaPct === null || deltaPct === 0) return 'var(--text-3)'
+  return deltaPct > 0 ? SPEND_COLOR : INCOME_COLOR
+}
+
+/** No prior period to compare against renders as `—`, never `0%`. */
+function deltaLabel(deltaPct: number | null): string {
+  if (deltaPct === null) return '—'
+  if (deltaPct === 0) return '0%'
+  return `${deltaPct > 0 ? '↑' : '↓'} ${Math.abs(deltaPct).toFixed(0)}%`
+}
+
+/** The full displayed window's range, e.g. "Feb – Jul" — used for the unfiltered subtitle. */
+function windowRangeLabel(buckets: TrendBucket[]): string {
+  if (buckets.length === 0) return '—'
+  const first = buckets[0]
+  const last = buckets[buckets.length - 1]
+  return first.key === last.key ? first.rangeLabel : `${first.label} – ${last.label}`
+}
+
+function formatFxDate(fetchedAt: number | null): string {
+  if (!fetchedAt) return 'pending first sync'
+  return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -43,10 +87,14 @@ export function Analysis() {
   const { items: holdings } = useCollection<Holding>('holding')
   const { items: budgets } = useCollection<BudgetCategory>('budget')
   const { items: snapshots } = useCollection<Snapshot>('snapshot')
-  usePrices() // subscribe so the page re-renders when live prices refresh
+  const { meta } = usePrices() // subscribe so the page re-renders when live prices refresh
   const { fx, cryptoUsd } = liveInputs()
+  const navigate = useNavigate()
 
   const [owner, setOwner] = useState<Owner>('All')
+  const [granularity, setGranularity] = useState<Granularity>('monthly')
+  const [selectedBucketKey, setSelectedBucketKey] = useState<string | null>(null)
+  const [openCategory, setOpenCategory] = useState<string | null>(null)
 
   const location = useLocation()
   useEffect(() => {
@@ -55,19 +103,44 @@ export function Analysis() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [location.hash])
 
+  // A granularity change invalidates the previously-selected bucket key (buckets are re-keyed).
+  useEffect(() => {
+    setSelectedBucketKey(null)
+  }, [granularity])
+
+  // Esc closes the deep-dive panel, matching its backdrop-click/close-button affordances.
+  useEffect(() => {
+    if (!openCategory) return
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpenCategory(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [openCategory])
+
   const now = new Date()
   const year = now.getFullYear()
   const month0 = now.getMonth()
 
+  const ownedAccounts = owner === 'All' ? accounts : accounts.filter((a) => a.owner === owner)
   const ownedHoldings = owner === 'All' ? holdings : holdings.filter((h) => h.owner === owner)
   const ownedTxns = txns.filter((t) => matchesOwner(t, owner))
 
-  // Section 1: spending
-  const trend = spendingTrend(ownedTxns, fx, 6, now)
-  const categories = categoryBreakdown(ownedTxns, fx, year, month0)
+  // Section 1: spending — granularity-bucketed trend + click-to-filter.
+  const buckets = spendingBuckets(ownedTxns, fx, granularity, undefined, now)
+  const activeIndex = selectedBucketKey ? buckets.findIndex((b) => b.key === selectedBucketKey) : buckets.length - 1
+  const activeBucket = buckets[activeIndex] ?? buckets[buckets.length - 1]
+  const categories = activeIndex >= 0 ? categoryBreakdownWithDelta(ownedTxns, fx, buckets, activeIndex) : []
   const categoryTotal = categories.reduce((s, c) => s + c.amount, 0)
+  const subtitleRangeLabel = selectedBucketKey && activeBucket ? activeBucket.rangeLabel : windowRangeLabel(buckets)
+  const dive: CategoryDeepDive | null = openCategory && activeIndex >= 0 ? categoryDeepDive(ownedTxns, fx, openCategory, buckets, activeIndex) : null
 
-  // Section 2: budgets
+  // Section: By currency — holdings + account balances grouped by native currency.
+  const currencyGroups = byCurrencyBreakdown(ownedAccounts, ownedHoldings, txns, fx, cryptoUsd)
+  const fxDateLabel = formatFxDate(meta.fetchedAt)
+
+  // Section 2: budgets — unaffected by the trend granularity/bucket filter (budgets are a
+  // monthly construct), stays on the current calendar month as before.
   const budgetPerf = budgetPerformance(budgets, ownedTxns, fx, year, month0)
 
   // Section 3: portfolio & growth
@@ -79,6 +152,31 @@ export function Analysis() {
   const comparison = ownerComparison(accounts, holdings, txns, fx, cryptoUsd, year, month0)
   const findOwner = (o: string) => comparison.find((c) => c.owner === o)
 
+  function handleExportCsv() {
+    const csv = categoriesToCsv(categories)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `analysis-categories-${activeBucket?.key ?? 'range'}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  function handleSeeTxns() {
+    if (!dive) return
+    navigate(`/transactions?category=${encodeURIComponent(dive.name)}`)
+  }
+
+  function handleAdjustBudget() {
+    if (!dive) return
+    const budget = budgets.find((b) => b.name === dive.name)
+    if (budget) navigate(`/budgets/${budget.id}/edit`)
+    else navigate(`/add/budget?category=${encodeURIComponent(dive.name)}`)
+  }
+
   return (
     <Screen wide>
       <BackBar title="Analysis" />
@@ -88,16 +186,56 @@ export function Analysis() {
       <SectionTitle>
         <span id="cash">Spending</span>
       </SectionTitle>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+          {subtitleRangeLabel} · owner: {owner}
+          {selectedBucketKey && (
+            <button onClick={() => setSelectedBucketKey(null)} className="ml-2 font-semibold" style={{ color: 'var(--accent-link)' }}>
+              Clear
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-[2px] rounded-full border p-1" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+            {GRANULARITIES.map((g) => (
+              <button
+                key={g}
+                onClick={() => setGranularity(g)}
+                className="rounded-full px-3 py-1.5 text-[11px] font-semibold"
+                style={
+                  granularity === g
+                    ? { background: 'var(--nav-pill)', color: 'var(--nav-pill-ink)' }
+                    : { color: 'var(--text-3)' }
+                }
+              >
+                {GRANULARITY_LABEL[g]}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={handleExportCsv}
+            className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-2)' }}
+          >
+            <Download size={13} strokeWidth={1.8} />
+            Export CSV
+          </button>
+        </div>
+      </div>
+
       <Surface className="mt-2">
-        <div className="text-[12.5px] font-bold">Income vs spend · last 6 months</div>
+        <div className="text-[12.5px] font-bold">Income vs spend · {subtitleRangeLabel}</div>
         <div className="mt-3">
           <BarChart
             height={160}
-            data={trend.map((t) => ({
-              label: t.label,
+            data={buckets.map((b) => ({
+              label: b.label,
+              active: activeBucket ? b.key === activeBucket.key : false,
+              onClick: () => setSelectedBucketKey((prev) => (prev === b.key ? null : b.key)),
               values: [
-                { value: t.income, color: INCOME_COLOR },
-                { value: t.spent, color: SPEND_COLOR },
+                { value: b.income, color: INCOME_COLOR },
+                { value: b.spent, color: SPEND_COLOR },
               ],
             }))}
           />
@@ -116,30 +254,74 @@ export function Analysis() {
         <DonutChart
           slices={categories.map((c) => ({ label: c.name, value: c.amount, color: c.color }))}
           centerLabel={formatAmount(categoryTotal, 'IDR')}
-          centerSub="this month"
+          centerSub={activeBucket?.label ?? 'this month'}
         />
         <div className="w-full flex-1">
-          <div className="text-[12.5px] font-bold">By category · this month</div>
+          <div className="text-[12.5px] font-bold">By category · {activeBucket?.label ?? '—'}</div>
           {categories.length === 0 && (
             <div className="mt-3 text-[11.5px]" style={{ color: 'var(--text-3)' }}>
-              No spending recorded this month yet.
+              No spending recorded {activeBucket ? `for ${activeBucket.rangeLabel}` : 'yet'}.
             </div>
           )}
-          <div className="mt-2 flex flex-col gap-2">
+          <div className="mt-2 flex flex-col gap-1">
             {categories.slice(0, 6).map((c) => (
-              <div key={c.name} className="flex items-center gap-2 text-[11.5px]">
+              <button
+                key={c.name}
+                onClick={() => setOpenCategory(c.name)}
+                className="flex w-full items-center gap-2 rounded-[10px] px-1.5 py-1.5 text-left text-[11.5px] transition-colors hover:brightness-110"
+                style={{ background: openCategory === c.name ? 'rgba(180,76,246,.08)' : 'transparent' }}
+              >
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color }} />
-                <div className="flex-1" style={{ color: 'var(--text-2)' }}>
+                <div className="flex-1 truncate" style={{ color: 'var(--text-2)' }}>
                   {c.name}
                 </div>
                 <div className="tnum font-semibold">{formatAmount(c.amount, 'IDR')}</div>
                 <div className="w-10 text-right tnum" style={{ color: 'var(--text-3)' }}>
                   {c.share.toFixed(0)}%
                 </div>
-              </div>
+                <div className="w-14 text-right tnum font-semibold" style={{ color: deltaColor(c.deltaPct) }}>
+                  {deltaLabel(c.deltaPct)}
+                </div>
+              </button>
             ))}
           </div>
         </div>
+      </Surface>
+
+      <Surface className="mt-2.5">
+        <div className="flex items-center justify-between">
+          <div className="text-[12.5px] font-bold">By currency</div>
+          <div className="flex items-center gap-1.5 text-[10px] font-bold" style={{ color: INCOME_COLOR }}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: INCOME_COLOR }} />
+            FX {fxDateLabel}
+          </div>
+        </div>
+        {currencyGroups.length === 0 ? (
+          <div className="mt-3 text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+            No accounts or holdings recorded yet.
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-col gap-3">
+            {currencyGroups.map((g) => (
+              <div key={g.currency} className="flex items-center gap-2.5 text-[11.5px]">
+                <div className="w-9 shrink-0 text-[10px] font-extrabold" style={{ color: 'var(--text-3)' }}>
+                  {g.currency}
+                </div>
+                <div className="flex-1">
+                  <ProgressBar percent={g.share} color={CURRENCY_COLOR[g.currency] ?? '#8E8E99'} height={6} />
+                </div>
+                <div className="w-[130px] shrink-0 text-right">
+                  <div className="tnum font-semibold">{formatAmount(g.nativeTotal, g.currency)}</div>
+                  {g.currency !== 'IDR' && (
+                    <div className="tnum text-[9.5px]" style={{ color: 'var(--text-3)' }}>
+                      ≈ {formatAmount(g.idrTotal, 'IDR')}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </Surface>
 
       {/* Section 2: budget performance */}
@@ -301,6 +483,16 @@ export function Analysis() {
       <div className="mt-6 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
         Figures computed live from your ledger, budgets, holdings and monthly snapshots.
       </div>
+
+      {dive && activeBucket && (
+        <CategoryDeepDivePanel
+          dive={dive}
+          activeBucket={activeBucket}
+          onClose={() => setOpenCategory(null)}
+          onSeeTxns={handleSeeTxns}
+          onAdjustBudget={handleAdjustBudget}
+        />
+      )}
     </Screen>
   )
 }
@@ -313,6 +505,140 @@ const ASSET_COLORS: Record<string, string> = {
   Bonds: '#F59E0B',
 }
 
+const CURRENCY_COLOR: Record<string, string> = {
+  IDR: '#B44CF6',
+  USD: '#60A5FA',
+  JPY: '#F6CE45',
+  SGD: '#2DD4BF',
+  CNY: '#F472B6',
+}
+
 function assetColor(assetClass: string): string {
   return ASSET_COLORS[assetClass] ?? '#8E8E99'
+}
+
+/**
+ * Category deep-dive: a right-side drawer at `lg+` ("opens beside the page content"), a bottom
+ * sheet below `lg`. Closes on Esc, backdrop click, or the explicit close button — it does not
+ * trap focus away from the rest of the page.
+ */
+function CategoryDeepDivePanel({
+  dive,
+  activeBucket,
+  onClose,
+  onSeeTxns,
+  onAdjustBudget,
+}: {
+  dive: CategoryDeepDive
+  activeBucket: TrendBucket
+  onClose: () => void
+  onSeeTxns: () => void
+  onAdjustBudget: () => void
+}) {
+  return (
+    <>
+      <div className="fixed inset-0 z-50 bg-black/50" onClick={onClose} aria-hidden="true" />
+      <div
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col overflow-y-auto rounded-t-[24px] border-t p-5 lg:inset-y-0 lg:right-0 lg:left-auto lg:bottom-auto lg:h-full lg:w-[380px] lg:max-h-none lg:rounded-t-none lg:rounded-l-[24px] lg:border-t-0 lg:border-l"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+        role="dialog"
+        aria-label={`${dive.name} deep dive`}
+      >
+        <div className="flex items-start gap-3">
+          <CategoryIcon icon={iconForCategory(dive.name)} color={dive.color} size={38} />
+          <div className="flex-1">
+            <div className="text-[16px] font-extrabold">{dive.name}</div>
+            <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-3)' }}>
+              deep dive · {activeBucket.rangeLabel}
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+            style={{ background: 'var(--track)', color: 'var(--text-2)' }}
+            aria-label="Close"
+          >
+            <X size={15} strokeWidth={2} />
+          </button>
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <div className="flex-1 rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
+            <div className="text-[10px]" style={{ color: 'var(--text-3)' }}>
+              {activeBucket.label}
+            </div>
+            <div className="mt-0.5 truncate text-[13px] font-extrabold tnum">{formatAmount(dive.amount, 'IDR')}</div>
+          </div>
+          <div className="flex-1 rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
+            <div className="text-[10px]" style={{ color: 'var(--text-3)' }}>
+              share
+            </div>
+            <div className="mt-0.5 text-[13px] font-extrabold tnum">{dive.share.toFixed(0)}%</div>
+          </div>
+          <div className="flex-1 rounded-[14px] p-2.5" style={{ background: 'var(--surface-2)' }}>
+            <div className="text-[10px]" style={{ color: 'var(--text-3)' }}>
+              vs prior
+            </div>
+            <div className="mt-0.5 text-[13px] font-extrabold tnum" style={{ color: deltaColor(dive.deltaPct) }}>
+              {deltaLabel(dive.deltaPct)}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 text-[11px] font-bold uppercase tracking-[0.8px]" style={{ color: 'var(--text-3)' }}>
+          Trend
+        </div>
+        <div className="mt-2">
+          <BarChart
+            height={64}
+            data={dive.sparkline.map((v, i) => ({
+              label: '',
+              values: [{ value: v, color: i === dive.sparkline.length - 1 ? dive.color : 'var(--track)' }],
+            }))}
+          />
+        </div>
+
+        <div className="mt-4 text-[11px] font-bold uppercase tracking-[0.8px]" style={{ color: 'var(--text-3)' }}>
+          Top merchants
+        </div>
+        <div className="mt-2 flex flex-col">
+          {dive.merchants.length === 0 && (
+            <div className="py-2 text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+              No transactions in this period.
+            </div>
+          )}
+          {dive.merchants.map((m, i) => (
+            <div
+              key={m.name}
+              className="flex items-center gap-2.5 py-2"
+              style={i < dive.merchants.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}
+            >
+              <div className="flex-1 truncate text-[11.5px] font-semibold">{m.name}</div>
+              <div className="tnum text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+                {m.count}×
+              </div>
+              <div className="tnum text-[11.5px] font-bold">{formatAmount(m.total, 'IDR')}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={onSeeTxns}
+            className="flex-1 rounded-full border py-3 text-[11.5px] font-bold"
+            style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text-2)' }}
+          >
+            See {dive.txnCount} txns
+          </button>
+          <button
+            onClick={onAdjustBudget}
+            className="flex-1 rounded-full py-3 text-[11.5px] font-bold text-white"
+            style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
+          >
+            Adjust budget
+          </button>
+        </div>
+      </div>
+    </>
+  )
 }

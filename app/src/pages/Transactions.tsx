@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Search, SlidersHorizontal, X, Download, ChevronDown, ChevronLeft, ChevronRight, Check, Minus, Trash2 } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
@@ -276,12 +276,18 @@ function DesktopTransactions({
   usePrices() // subscribe so amounts re-derive when live FX refreshes
   const { fx } = liveInputs()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   const now = useMemo(() => new Date(), [])
   const [year, setYear] = useState(now.getFullYear())
   const [month0, setMonth0] = useState(now.getMonth())
   const [type, setType] = useState<TypeFilterValue>('All')
-  const [category, setCategory] = useState('All')
+  // Reads `?category=` once on mount — lets Analysis's category deep-dive ("See N txns") land
+  // here pre-filtered without duplicating this table's filter logic (see task-4-brief.md).
+  const [category, setCategory] = useState(() => {
+    const fromQuery = searchParams.get('category')
+    return fromQuery && CATEGORIES.some((c) => c.name === fromQuery) ? fromQuery : 'All'
+  })
   const [accountId, setAccountId] = useState('All')
   const [owner, setOwner] = useState<OwnerFilterValue>('All')
   const [sharedOnly, setSharedOnly] = useState(false)
