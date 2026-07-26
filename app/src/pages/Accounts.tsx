@@ -32,11 +32,6 @@ const TYPE_COLOR: Record<Account['type'], string> = {
   credit_card: '#F87171',
 }
 
-const stackCards = [
-  { name: 'Jenius', masked: '**** 8843', tag: 'USD', bg: '#26262D', ink: '#C9C9D1', top: 0, z: 1 },
-  { name: 'Bank Jago', masked: '**** 5087', tag: null, bg: '#F6CE45', ink: '#191400', top: 34, z: 2 },
-]
-
 export function Accounts() {
   const navigate = useNavigate()
   const [owner, setOwner] = useState<Owner>('All')
@@ -50,6 +45,15 @@ export function Accounts() {
   const card = accounts.find((a) => a.type === 'credit_card')
   const bcaBalance = bca ? accountBalance(bca, txns) : 0
   const cardBalance = card ? accountBalance(card, txns) : 0
+
+  // Other bank/credit-card accounts (besides the ones already shown in the hero card and the
+  // dedicated credit-card panel below) — fanned out behind the hero card. Real accounts only.
+  const stackAccounts = accounts.filter(
+    (a) => (a.type === 'bank' || a.type === 'credit_card') && a.id !== bca?.id && a.id !== card?.id,
+  )
+  const stackCount = stackAccounts.length
+  const heroTop = fanned ? stackCount * 100 : stackCount * 35
+  const stackHeight = fanned ? stackCount * 100 + 220 : heroTop + 180
 
   // Owner-filtered accounts, full (unfiltered) txns for balance derivation — same pattern as the
   // Dashboard: an account's ledger includes every transaction that touched it regardless of who
@@ -82,76 +86,56 @@ export function Accounts() {
       </div>
 
       {/* Card stack */}
-      <button
-        onClick={() => setFanned((f) => !f)}
-        className="relative mt-[18px] block w-full text-left"
-        style={{ height: fanned ? 420 : 250 }}
-      >
-        {stackCards.map((c, i) => (
-          <div
-            key={c.name}
-            className="absolute rounded-[24px] px-[18px] py-3.5 text-[12.5px] font-bold transition-all duration-300"
-            style={{
-              left: fanned ? 12 : i === 0 ? 24 : 12,
-              right: fanned ? 12 : i === 0 ? 24 : 12,
-              top: fanned ? i * 100 : c.top,
-              height: 180,
-              background: c.bg,
-              color: c.ink,
-              zIndex: c.z,
-              display: 'flex',
-              justifyContent: 'space-between',
-            }}
+      {stackCount > 0 ? (
+        <>
+          <button
+            onClick={() => setFanned((f) => !f)}
+            className="relative mt-[18px] block w-full text-left"
+            style={{ height: stackHeight }}
           >
-            <span>{c.name}</span>
-            <span className="tnum tracking-[1.5px]">
-              {c.masked}
-              {c.tag && (
-                <span
-                  className="ml-1.5 rounded px-1 py-0.5 text-[9px] tracking-normal"
-                  style={{ background: 'rgba(255,255,255,.1)' }}
+            {stackAccounts.map((a, i) => {
+              const color = TYPE_COLOR[a.type]
+              return (
+                <div
+                  key={a.id}
+                  className="absolute rounded-[24px] px-[18px] py-3.5 text-[12.5px] font-bold text-white transition-all duration-300"
+                  style={{
+                    left: fanned ? 12 : i === 0 ? 24 : 12,
+                    right: fanned ? 12 : i === 0 ? 24 : 12,
+                    top: fanned ? i * 100 : i * 34,
+                    height: 180,
+                    background: color,
+                    zIndex: i + 1,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                  }}
                 >
-                  {c.tag}
-                </span>
-              )}
-            </span>
+                  <span>{a.name}</span>
+                  <span className="tnum tracking-[1.5px]">
+                    {a.masked}
+                    {a.currency !== 'IDR' && (
+                      <span
+                        className="ml-1.5 rounded px-1 py-0.5 text-[9px] tracking-normal"
+                        style={{ background: 'rgba(255,255,255,.1)' }}
+                      >
+                        {a.currency}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )
+            })}
+            <BcaHeroCard balance={bcaBalance} top={heroTop} zIndex={stackCount + 1} animated />
+          </button>
+          <div className="mt-2.5 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+            tap the stack to fan · swipe to switch card
           </div>
-        ))}
-        <div
-          className="absolute rounded-[24px] p-5 shadow-[0_18px_44px_rgba(124,58,237,0.4)] transition-all duration-300"
-          style={{
-            left: 0,
-            right: 0,
-            top: fanned ? 200 : 70,
-            height: 180,
-            background: 'linear-gradient(140deg,#B44CF6,#7C3AED)',
-            zIndex: 3,
-            containerType: 'inline-size',
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-bold text-white">BCA</div>
-            <div className="text-[13px] font-semibold tracking-[2px] tnum text-white/90">**** 4482</div>
-          </div>
-          <div className="mt-5.5 text-[11.5px] text-white/75">Balance</div>
-          <div
-            className="mt-0.5 truncate font-extrabold tnum text-white"
-            style={{ fontSize: 'clamp(18px, 12px + 4.5cqw, 28px)' }}
-          >
-            {formatAmount(bcaBalance, 'IDR')}
-          </div>
-          <div className="mt-3.5 flex items-center justify-between">
-            <div className="text-[11.5px] text-white/80">Bas · shared use</div>
-            <div className="flex">
-              <div className="h-6 w-6 rounded-full bg-white/90" />
-              <div className="-ml-2.5 h-6 w-6 rounded-full bg-black/45" />
-            </div>
-          </div>
+        </>
+      ) : (
+        <div className="relative mt-[18px]" style={{ height: 180 }}>
+          <BcaHeroCard balance={bcaBalance} top={0} />
         </div>
-      </button>
-      <div className="mt-2.5 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-        tap the stack to fan · swipe to switch card
-      </div>
+      )}
 
       {/* Money map */}
       {map.entries.length === 0 ? (
@@ -231,6 +215,52 @@ export function Accounts() {
       )}
 
     </Screen>
+  )
+}
+
+/** The BCA hero card at the top of the stack — real data derived from `accountBalance`. Shared
+ *  between the "has other accounts to fan" and "nothing else to stack" render paths so the
+ *  markup exists in exactly one place. */
+function BcaHeroCard({
+  balance,
+  top,
+  zIndex,
+  animated,
+}: {
+  balance: number
+  top: number
+  zIndex?: number
+  animated?: boolean
+}) {
+  return (
+    <div
+      className={`absolute rounded-[24px] p-5 shadow-[0_18px_44px_rgba(124,58,237,0.4)] ${animated ? 'transition-all duration-300' : ''}`}
+      style={{
+        left: 0,
+        right: 0,
+        top,
+        height: 180,
+        background: 'linear-gradient(140deg,#B44CF6,#7C3AED)',
+        zIndex,
+        containerType: 'inline-size',
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <div className="text-sm font-bold text-white">BCA</div>
+        <div className="text-[13px] font-semibold tracking-[2px] tnum text-white/90">**** 4482</div>
+      </div>
+      <div className="mt-5.5 text-[11.5px] text-white/75">Balance</div>
+      <div className="mt-0.5 truncate font-extrabold tnum text-white" style={{ fontSize: 'clamp(18px, 12px + 4.5cqw, 28px)' }}>
+        {formatAmount(balance, 'IDR')}
+      </div>
+      <div className="mt-3.5 flex items-center justify-between">
+        <div className="text-[11.5px] text-white/80">Bas · shared use</div>
+        <div className="flex">
+          <div className="h-6 w-6 rounded-full bg-white/90" />
+          <div className="-ml-2.5 h-6 w-6 rounded-full bg-black/45" />
+        </div>
+      </div>
+    </div>
   )
 }
 

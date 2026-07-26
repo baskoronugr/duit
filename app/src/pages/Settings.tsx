@@ -112,7 +112,7 @@ export function Settings() {
             >
               <div
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px]"
-                style={{ background: `${meta.color}24`, color: meta.color }}
+                style={{ background: `color-mix(in srgb, ${meta.color} 14%, transparent)`, color: meta.color }}
               >
                 <meta.icon size={18} strokeWidth={1.8} />
               </div>
