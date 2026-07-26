@@ -198,9 +198,7 @@ export function Analysis() {
       <OwnerFilter value={owner} onChange={setOwner} />
 
       {/* Section 1: spending */}
-      <SectionTitle>
-        <span id="cash">Spending</span>
-      </SectionTitle>
+      <SectionTitle>Spending</SectionTitle>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
@@ -305,7 +303,9 @@ export function Analysis() {
 
       <Surface className="mt-2.5">
         <div className="flex items-center justify-between">
-          <div className="text-[12.5px] font-bold">By currency</div>
+          {/* Anchor for the Dashboard "Cash on hand" hero card — this is the closest analysis
+              section that actually explains that figure (account balances, grouped by currency). */}
+          <div id="cash" className="text-[12.5px] font-bold">By currency</div>
           <div className="flex items-center gap-1.5 text-[10px] font-bold" style={{ color: INCOME_COLOR }}>
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: INCOME_COLOR }} />
             FX {fxDateLabel}
@@ -419,7 +419,8 @@ export function Analysis() {
       </Surface>
 
       <Surface className="mt-2.5">
-        <div className="text-[12.5px] font-bold">Net worth trend</div>
+        {/* Anchor for the Dashboard "Net worth" hero card. */}
+        <div id="networth" className="text-[12.5px] font-bold">Net worth trend</div>
         {nwTrend.length < 2 ? (
           <div className="mt-3">
             <EmptyChartState height={160} label="Trend builds up over the coming months as snapshots accumulate." />
@@ -456,9 +457,7 @@ export function Analysis() {
       </Surface>
 
       {/* Section 4: Bas vs Tere */}
-      <SectionTitle>
-        <span id="networth">Bas vs Tere</span>
-      </SectionTitle>
+      <SectionTitle>Bas vs Tere</SectionTitle>
       <Surface className="mt-2">
         <div className="text-[12.5px] font-bold">Spending · {subtitleRangeLabel}</div>
         <div className="mt-3">
