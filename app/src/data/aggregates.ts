@@ -253,6 +253,34 @@ export function monthlySpending(
   return { spent, budget, percent, breakdown }
 }
 
+export interface EnvelopePace {
+  /** Days remaining in the month, including today. */
+  daysLeft: number
+  /** Month-end spend projected from the elapsed-day run rate. */
+  projectedIdr: number
+  overBudget: boolean
+}
+
+/**
+ * Projects month-end spend from the elapsed-day run rate, and days remaining — only meaningful
+ * while viewing the month currently in progress. Returns `null` for a past or future month, since
+ * "on pace" and "days left" don't mean anything outside the month actually happening right now.
+ */
+export function budgetEnvelopePace(
+  spent: number,
+  budget: number,
+  year: number,
+  month0: number,
+  now: Date = new Date()
+): EnvelopePace | null {
+  if (year !== now.getFullYear() || month0 !== now.getMonth()) return null
+  const totalDays = new Date(year, month0 + 1, 0).getDate()
+  const dayOfMonth = now.getDate()
+  const daysLeft = Math.max(0, totalDays - dayOfMonth)
+  const projectedIdr = dayOfMonth > 0 ? Math.round((spent / dayOfMonth) * totalDays) : spent
+  return { daysLeft, projectedIdr, overBudget: budget > 0 && projectedIdr > budget }
+}
+
 export function incomeThisMonthIdr(txns: Transaction[], fx: FxToIdr, year: number, month0: number): number {
   let total = 0
   for (const t of txns) {

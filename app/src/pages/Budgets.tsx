@@ -8,7 +8,12 @@ import { CategoryIcon } from '../components/CategoryIcon'
 import { formatAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
 import type { BudgetCategory, Transaction } from '../data/mockData'
-import { budgetsWithDerivedSpent, monthlySpending as computeMonthlySpending, liveInputs } from '../data/aggregates'
+import {
+  budgetsWithDerivedSpent,
+  budgetEnvelopePace,
+  monthlySpending as computeMonthlySpending,
+  liveInputs,
+} from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
 
 const MONTHS = ['Apr 2026', 'May 2026', 'Jun 2026', 'July', 'Aug 2026']
@@ -56,6 +61,8 @@ export function Budgets() {
   const { fx } = liveInputs()
   const budgetCategories = budgetsWithDerivedSpent(rawBudgetCategories, txns, fx, year, month0)
   const monthlySpending = computeMonthlySpending(txns, rawBudgetCategories, fx, year, month0)
+  // Only meaningful for the month actually in progress — null for a past/future month selection.
+  const pace = budgetEnvelopePace(monthlySpending.spent, monthlySpending.budget, year, month0)
 
   return (
     <Screen>
@@ -99,7 +106,7 @@ export function Budgets() {
       >
         <div className="flex items-baseline justify-between">
           <div className="text-xs font-semibold text-white/85">Monthly envelope</div>
-          <div className="text-[11px] tnum text-white/75">12 days left</div>
+          {pace && <div className="text-[11px] tnum text-white/75">{pace.daysLeft} days left</div>}
         </div>
         <div className="mt-2 flex items-baseline gap-2">
           <div className="text-[26px] font-extrabold tnum text-white">{formatAmount(monthlySpending.spent, 'IDR')}</div>
@@ -109,7 +116,15 @@ export function Budgets() {
           <div className="h-full rounded-full bg-[#F5F5F7]" style={{ width: `${monthlySpending.percent}%` }} />
         </div>
         <div className="mt-2 text-[11px] tnum text-white/80">
-          {monthlySpending.percent}% used · on pace for Rp 17,3 jt · under budget
+          {monthlySpending.percent}% used
+          {pace && (
+            <>
+              {' · on pace for '}
+              {formatAmount(pace.projectedIdr, 'IDR')}
+              {' · '}
+              {pace.overBudget ? 'over budget' : 'under budget'}
+            </>
+          )}
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import {
   portfolioTotals,
   netWorthIdr,
   monthlySpending,
+  budgetEnvelopePace,
   incomeThisMonthIdr,
   budgetsWithDerivedSpent,
   goalSaved,
@@ -506,6 +507,42 @@ describe('monthlySpending / incomeThisMonthIdr / budgetsWithDerivedSpent', () =>
 
     const derived = budgetsWithDerivedSpent(usdBudgets, usdTxns, customFx, 2026, 6)
     expect(derived).toEqual([{ ...usdBudgets[0], spent: 200_000 }])
+  })
+})
+
+describe('budgetEnvelopePace', () => {
+  // Fixed "now": 15 Jul 2026 — 15 days elapsed, 16 remaining in a 31-day month.
+  const now = new Date(2026, 6, 15)
+
+  it('projects month-end spend from the elapsed-day run rate and computes days left', () => {
+    const result = budgetEnvelopePace(5_000_000, 10_000_000, 2026, 6, now)
+    // run rate: 5,000,000 / 15 days * 31 days = 10,333,333.33 -> rounds to 10,333,333
+    expect(result).toEqual({ daysLeft: 16, projectedIdr: 10_333_333, overBudget: true })
+  })
+
+  it('flags under budget when the projected total stays below budget', () => {
+    const result = budgetEnvelopePace(1_000_000, 10_000_000, 2026, 6, now)
+    expect(result?.overBudget).toBe(false)
+  })
+
+  it('returns null for a past month — pace projection is meaningless once the month is over', () => {
+    expect(budgetEnvelopePace(5_000_000, 10_000_000, 2026, 5, now)).toBeNull()
+  })
+
+  it('returns null for a future month — nothing to project yet', () => {
+    expect(budgetEnvelopePace(0, 10_000_000, 2026, 7, now)).toBeNull()
+  })
+
+  it('projects from a single day of spend on the first day of the month', () => {
+    const firstDay = new Date(2026, 6, 1)
+    const result = budgetEnvelopePace(50_000, 10_000_000, 2026, 6, firstDay)
+    // run rate: 50,000 / 1 day * 31 days = 1,550,000
+    expect(result).toEqual({ daysLeft: 30, projectedIdr: 1_550_000, overBudget: false })
+  })
+
+  it('treats a zero budget as never over (no target to exceed)', () => {
+    const result = budgetEnvelopePace(5_000_000, 0, 2026, 6, now)
+    expect(result?.overBudget).toBe(false)
   })
 })
 

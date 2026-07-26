@@ -52,10 +52,10 @@ export function Transactions() {
     [items, owner],
   )
 
-  const totals = useMemo(() => {
-    const now = new Date()
-    return monthTotals(filtered, now.getFullYear(), now.getMonth())
-  }, [filtered])
+  const now = useMemo(() => new Date(), [])
+  const monthLabel = now.toLocaleDateString('en-GB', { month: 'long' })
+
+  const totals = useMemo(() => monthTotals(filtered, now.getFullYear(), now.getMonth()), [filtered, now])
 
   const groups = useMemo(() => {
     const sorted = [...filtered].sort((a, b) => (a.date < b.date ? 1 : -1))
@@ -112,15 +112,15 @@ export function Transactions() {
         </div>
 
         <div className="mt-4 flex gap-2.5">
-          <Surface className="flex-1 !rounded-[18px] !p-3.5">
+          <Surface className="flex-1 !rounded-[18px] !px-3.5 !py-3">
             <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-              Spent in July
+              Spent in {monthLabel}
             </div>
             <div className="mt-1 text-[15px] font-extrabold tnum" style={{ color: 'var(--text-neg)' }}>
               {formatAmount(-totals.spent, 'IDR')}
             </div>
           </Surface>
-          <Surface className="flex-1 !rounded-[18px] !p-3.5">
+          <Surface className="flex-1 !rounded-[18px] !px-3.5 !py-3">
             <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
               Received
             </div>
@@ -157,12 +157,20 @@ export function Transactions() {
                 >
                   <CategoryIcon icon={iconForCategory(t.category)} color={t.categoryColor} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <div className="text-[13px] font-semibold">{t.merchant}</div>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <div className="truncate text-[13px] font-semibold">{t.merchant}</div>
                       {t.shared && <SharedBadge />}
                     </div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
-                      {t.category} · {t.account} · <span style={{ color: 'var(--accent-link)' }}>{t.source}</span> · {t.owner}
+                    <div className="truncate text-[11px]" style={{ color: 'var(--text-3)' }}>
+                      {t.category} · {t.account}
+                      {t.source !== 'manual' && (
+                        <>
+                          {' · '}
+                          <span style={{ color: 'var(--accent-link)' }}>{t.source}</span>
+                        </>
+                      )}
+                      {' · '}
+                      {ownerChipLabel(t)}
                     </div>
                   </div>
                   <div
