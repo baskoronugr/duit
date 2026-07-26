@@ -7,6 +7,13 @@ import { formatAmount } from '../data/currency'
 import type { Account, Transaction } from '../data/mockData'
 import { useCollection } from '../data/useCollection'
 import { accountBalance } from '../data/aggregates'
+import { usePrices } from '../data/PricesContext'
+
+/** Same date-only formatting as the Dashboard/Analysis FX labels — falls back when prices haven't synced yet. */
+function formatFxDate(fetchedAt: number | null): string {
+  if (!fetchedAt) return 'pending first sync'
+  return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
 
 const stackCards = [
   { name: 'Jenius', masked: '**** 8843', tag: 'USD', bg: '#26262D', ink: '#C9C9D1', top: 0, z: 1 },
@@ -18,6 +25,8 @@ export function Accounts() {
   const [fanned, setFanned] = useState(false)
   const { items: accounts } = useCollection<Account>('account')
   const { items: txns } = useCollection<Transaction>('transaction')
+  const { meta } = usePrices()
+  const fxDateLabel = formatFxDate(meta.fetchedAt)
   const bca = accounts.find((a) => a.id === 'bca-utama')
   const bcaEmergency = accounts.find((a) => a.id === 'bca-emergency')
   const card = accounts.find((a) => a.type === 'credit_card')
@@ -45,7 +54,7 @@ export function Accounts() {
         </div>
         <div className="mt-1 text-[28px] font-extrabold tracking-[-0.5px] tnum">≈ {formatAmount(154_520_000, 'IDR')}</div>
         <div className="mt-0.5 text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
-          IDR + USD consolidated · FX 18 Jul 2026
+          IDR + USD consolidated · FX {fxDateLabel}
         </div>
       </div>
 
