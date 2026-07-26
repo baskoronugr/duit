@@ -1,6 +1,6 @@
 # Duit — Project Handover & Recap
 
-_Last updated: 21 Jul 2026. Read this first when resuming in a new session._
+_Last updated: 26 Jul 2026. Read this first when resuming in a new session. See §3 for the current DONE/NEXT and `PUNCHLIST.md` for the running task list._
 
 Duit is a **private, local-first household finance app** for two people (Bas +
 Tere). It runs offline on both phones and syncs to a hub on their own Windows PC
@@ -62,19 +62,29 @@ Commit as `baskoro.nugr@gmail.com`; co-author trailer `Claude Opus 4.8 <noreply@
 - **M1 — all screens on the DB:** every list reads live from PouchDB; every Add flow persists a real, syncing doc; `db.ts` is a generic repository seeding all collections.
 - **Hub storage location configured:** `server/.env` sets `DATA_DIR=./data` (master CouchDB lives in `server/data/`, gitignored) with nightly backup to `server/backups/`. Verified the hub boots and writes its store there. To move the master to an **external drive**, change `DATA_DIR` to the drive path (e.g. `E:/DuitData`) — drive must be mounted while the hub runs; keep `BACKUP_DIR` on a *different* drive.
 
-**DONE on branch `feat/m2-derived-prices` (pending merge to main; 13 commits, 36 unit tests, build/tsc/lint green, browser-verified)**
-- **M2 — derived numbers from the ledger.** New `data/aggregates.ts` (pure): cash, debt, net worth, portfolio value, monthly spending, income — all derived from accounts/transactions/holdings/budgets. Budget **"spent"** now derived per-category from transactions. Dashboard hero + carousel, `Summary`, Budgets, Investments all read these instead of `mockData` constants. Dashboard "Budgets at risk" + Summary "Budget adherence" now ledger-derived too.
-- **FX rates (live)**: `data/prices.ts` fetches from Frankfurter (ECB, keyless), caches in localStorage w/ staleness + offline fallback to the old hardcoded rates. `toIdr`/`monthTotals`/`spentByCategory` take an injectable `fx` map. `PricesContext` fetches on load + every 30 min + manual refresh.
-- **Price feeds (live)**: crypto via CoinGecko (keyless). Investments shows live BTC value + a LIVE badge + freshness pill + refresh button; portfolio value/growth recomputed from live price. Gold/stocks/reksadana remain stored (no free reliable feed) — shown as last-known.
-- **M3 reports**: `/reports` — monthly + yearly income/spending/net from the ledger, year switcher, category breakdown.
-- **Edit/delete transactions**: tap a row → `/transactions/:id/edit` (reuses AddShell), upsert same id, delete w/ confirm.
+**DONE — merged to `main` this session (~46 commits ahead of origin; 113 unit tests; build/tsc/lint green; browser-verified). Not yet pushed to GitHub.**
+- **M2 — ledger-derived numbers + live prices.** `data/aggregates.ts` derives cash/debt/net-worth/portfolio/spending/income; budget "spent" per-category from txns. Live FX via Frankfurter + crypto via CoinGecko (`data/prices.ts` + `PricesContext`, cached + staleness + offline fallback). `/reports`. Edit/delete transactions.
+- **Spec 1 — double-entry ledger.** `Account.openingBalance`, `Transaction.accountId` (+`toAccountId`); balances now **DERIVED** (`accountBalance = opening + Σ deltas`, transfers debit source/credit dest). Migration back-calcs opening so nothing jumps. Add/edit flows pick real accounts. *(This resolved the old "balances not derived" gap.)*
+- **Spec 2 — goals & savings.** Exclusive backing (manual/pocket/portfolio); `saved` derived; savings pacing by weight; goal edit/delete + backing picker.
+- **Spec 3 — entry & UI.** Joint/shared expense (tag → shows for both owners); blur-on-click hero cards; category "More" full list; subscription cadence (monthly/annual) + subscription-from-expense; edit/delete for subscriptions/budgets/accounts/holdings.
+- **Owner filter fix** — Dashboard All/Bas/Tere recomputes every amount. **Unified categories** — shared `data/categories.ts` + `canonicalCategory` (the `Subscription`/`Subscriptions` drift is FIXED).
+- **Analysis & Desktop.** `/analysis` (spending trends, category breakdown, budget performance, portfolio allocation+growth, Bas-vs-Tere) with hand-rolled SVG charts; **monthly snapshots** (net-worth trend accumulates); hero card → analysis deep-links; desktop multi-column layout.
+- **Design brief** — `docs/WEB_DESIGN_BRIEF.md` (research-grounded desktop brief).
 
-**STILL NOT DONE (next up)**
-- **Account balances & goal `saved` are still stored fields, NOT ledger-derived** — deliberately deferred: transactions link to accounts by *name* and transfers aren't double-entry, so deriving balances needs a data-model decision (see the questions at the end of the M2 session). Net worth/cash/debt therefore use stored `account.balance`.
-- **Category-name mismatch**: transaction category `"Subscription"` (singular) vs budget category `"Subscriptions"` (plural) — subscription spend doesn't match its budget, so Budget-adherence total < total Spending. Needs a small seed/matching fix (decide direction; ripples into the icon map in `derive.ts`).
-- **FX/price manual override UI** not built (auto-only for now). Reprioritization still weight-static.
-- **AI (Gemini)** receipts + chat, proxied through the hub — needs an API key. **Telegram** bot — needs a bot token + chat IDs.
-- **Real HTTPS/mDNS/cert** only come alive once the user runs `SETUP.md` on the actual PC + phones.
+**DONE on branch `feat/desktop-web-design` (NOT merged; 113 tests, verified) — implementing the imported Claude Design mockup**
+- Imported `Duit UI.dc.html` (desktop "website" turn + mobile turn). `support.js` = the mockup's own runtime (NOT implemented). Design saved at `<scratchpad>/design-import/`; task ledger at `.superpowers/sdd/desktop-web-design.md`.
+- **D1** — desktop left nav rail (240px, `lg+`) + `AppLayout` shell + Overview command-center layout.
+- **D2** — Sankey cash-flow chart (income → spent/saved → categories) on the desktop Overview.
+- **Card-number font fix** — balances scale to their card (`containerType` + `clamp(cqw)`), no stretch/overflow at any width or number length.
+
+**NEXT TO BUILD (priority order)**
+1. **Finish the desktop web design** (on `feat/desktop-web-design`): **D3** Transactions power-table (multi-select + bulk categorize/owner/shared) · **D4** Recurring & bills calendar · **D5** Bas-vs-Tere desktop split · **D6** Analysis desktop side-panel · **D7** light-theme pass. Reference the saved `Duit-UI.dc.html` (2c/2d/2e/2b/2f frames).
+2. **Enrich the mobile app to the design (Turn 1)**: reskin `1a`–`1g` to the mockup; **re-fetch the truncated `1h`–`1k`** first (the `get_file` 256 KiB cap cut them off on disk).
+3. **Polish items** in `PUNCHLIST.md`: analysis anchor mapping, LineChart same-month-across-years, "currently saving" framing, Accounts money-map still partly hardcoded mock, FX/price manual-override UI.
+4. **AI (Spec 4 — Gemini free)**: receipt/screenshot → extract → confirm/disambiguate → add. **BLOCKED on a Gemini API key** (configure on the hub, key never on phones) + the direct-vs-hub-proxy choice.
+5. **Telegram bot** — **BLOCKED on** a bot token + the two chat IDs; runs on the PC.
+6. **Real deployment** — run `SETUP.md` on the actual PC + phones (HTTPS/mDNS/cert), then repoint `server/.env` `DATA_DIR` to the external drive.
+7. **Push `main` to GitHub** (user deferred: "later") — ~46 commits ahead of `origin`, local-only.
 
 ---
 
