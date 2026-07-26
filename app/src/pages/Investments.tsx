@@ -1,10 +1,13 @@
-import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { RefreshCw, Pencil, X, Check } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Screen, Surface } from '../components/Screen'
-import { formatAmount } from '../data/currency'
+import { formatAmount, parseShorthandAmount } from '../data/currency'
 import { useCollection } from '../data/useCollection'
 import { holdingValue, portfolioTotals, liveInputs } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
+import { putPriceOverride, deletePriceOverride } from '../data/db'
+import { findHoldingOverride, formatAge, isStaleTimestamp } from '../data/prices'
 import type { Holding } from '../data/mockData'
 
 const CLASS_ORDER: Holding['assetClass'][] = ['Gold', 'Stocks', 'Reksadana', 'Crypto']
@@ -20,30 +23,48 @@ function fmtQty(q: number, unit: string): string {
   return `${n} ${unit}`
 }
 
-/** Short relative freshness label: "just now" / "Nm ago" / "Nh ago". */
-function fmtFreshness(fetchedAt: number): string {
-  const deltaMs = Date.now() - fetchedAt
-  const mins = Math.floor(deltaMs / 60_000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
-  const hours = Math.floor(mins / 60)
-  return `${hours}h ago`
-}
-
 export function Investments() {
   const navigate = useNavigate()
   const { items } = useCollection<Holding>('holding')
   const { fx, cryptoUsd } = liveInputs()
-  const { meta, refreshing, refresh } = usePrices()
+  const { meta, refreshing, refresh, overrides, reloadOverrides } = usePrices()
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editValue, setEditValue] = useState('')
 
-  const freshnessLabel = meta.fetchedAt === null ? 'prices not loaded yet' : `prices updated ${fmtFreshness(meta.fetchedAt)}`
+  const freshnessLabel = meta.fetchedAt === null ? 'prices not loaded yet' : `prices updated ${formatAge(meta.fetchedAt)}`
 
-  const values = items.map((h) => holdingValue(h, fx, cryptoUsd))
+  const overrideFor = (id: string) => findHoldingOverride(id, overrides)
+  const values = items.map((h) => holdingValue(h, fx, cryptoUsd, overrideFor))
   const valueById = new Map(values.map((v) => [v.holding.id, v]))
-  const totals = portfolioTotals(items, fx, cryptoUsd)
+  const totals = portfolioTotals(items, fx, cryptoUsd, overrideFor)
   const currentIdr = totals.currentValueIdr
   const gainIdr = totals.gainIdr
   const gainPct = totals.gainPercent
+
+  function startEdit(h: Holding) {
+    const existing = findHoldingOverride(h.id, overrides)
+    setEditingId(h.id)
+    setEditValue(existing ? String(existing.value) : String(h.currentValue))
+  }
+
+  function cancelEdit() {
+    setEditingId(null)
+    setEditValue('')
+  }
+
+  async function saveOverride(h: Holding) {
+    const parsed = parseShorthandAmount(editValue)
+    if (parsed === null || parsed < 0) return
+    await putPriceOverride({ id: h.id, key: h.id, kind: 'holding', value: parsed, currency: h.priceCurrency, setAt: Date.now() })
+    await reloadOverrides()
+    cancelEdit()
+  }
+
+  async function clearOverride(h: Holding) {
+    await deletePriceOverride(h.id)
+    await reloadOverrides()
+    cancelEdit()
+  }
 
   const byClass = CLASS_ORDER.map((cls) => ({
     cls,
@@ -126,51 +147,132 @@ export function Investments() {
               const valueIdr = v?.valueIdr ?? h.currentValue
               const gainPercent = v?.gainPercent ?? h.gainPercent
               const live = v?.live ?? false
+              const source = v?.source ?? 'fallback'
+              const stale = source === 'manual' && isStaleTimestamp(v?.overrideSetAt ?? null)
+              // Crypto with no live price (unmapped symbol or a resolver miss) degrades to the
+              // stored currentValue — surface that visibly instead of looking indistinguishable
+              // from a live-priced row. Only applies when there's no override in play.
+              const unavailable = h.assetClass === 'Crypto' && source === 'fallback'
+              const isEditing = editingId === h.id
+
               return (
-                <div
-                  key={h.id}
-                  onClick={() => navigate(`/holdings/${h.id}/edit`)}
-                  className="flex cursor-pointer items-center gap-3 py-3.5"
-                  style={i < g.rows.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}
-                >
-                  <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] text-[11px] font-extrabold"
-                    style={{ background: `${g.color}24`, color: g.color }}
-                  >
-                    {h.name.slice(0, 3).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-bold">{h.name}</div>
-                    <div className="text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
-                      {fmtQty(h.quantity, h.unit)}
+                <div key={h.id} className="py-3.5" style={i < g.rows.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}>
+                  <div onClick={() => navigate(`/holdings/${h.id}/edit`)} className="flex cursor-pointer items-center gap-3">
+                    <div
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] text-[11px] font-extrabold"
+                      style={{ background: `${g.color}24`, color: g.color }}
+                    >
+                      {h.name.slice(0, 3).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-bold">{h.name}</div>
+                      <div className="text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
+                        {fmtQty(h.quantity, h.unit)}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="flex items-center justify-end gap-1.5 text-[13px] font-bold tnum">
+                        {live && (
+                          <span className="h-[6px] w-[6px] shrink-0 rounded-full" style={{ background: '#34D399' }} title="Live price" />
+                        )}
+                        {unavailable && (
+                          <span
+                            className="h-[6px] w-[6px] shrink-0 rounded-full"
+                            style={{ background: '#F59E0B' }}
+                            title="Price unavailable — showing manual value"
+                          />
+                        )}
+                        {source === 'manual' && (
+                          <span
+                            className="h-[6px] w-[6px] shrink-0 rounded-full"
+                            style={{ background: stale ? '#F59E0B' : 'var(--accent-link)' }}
+                            title={stale ? 'Manual price — set over 7 days ago' : 'Manual price'}
+                          />
+                        )}
+                        {formatAmount(Math.round(valueIdr), 'IDR')}
+                      </div>
+                      <div className="text-[10px] tnum" style={{ color: gainPercent >= 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}>
+                        {gainPercent >= 0 ? '+' : ''}
+                        {gainPercent.toFixed(1).replace('.', ',')}%
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="flex items-center justify-end gap-1.5 text-[13px] font-bold tnum">
-                      {live && (
-                        <span
-                          className="h-[6px] w-[6px] shrink-0 rounded-full"
-                          style={{ background: '#34D399' }}
-                          title="Live price"
-                        />
+
+                  {!isEditing && source !== 'live' && (
+                    <div className="mt-1.5 flex items-center gap-2.5 pl-[52px] text-[10.5px]">
+                      {source === 'manual' ? (
+                        <>
+                          <span style={{ color: stale ? '#F59E0B' : 'var(--text-3)' }}>
+                            Manual price · {formatAge(v?.overrideSetAt ?? null)}
+                            {stale ? ' · over 7 days old' : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              startEdit(h)
+                            }}
+                            className="flex items-center gap-1 font-semibold"
+                            style={{ color: 'var(--accent-link)' }}
+                          >
+                            <Pencil size={10} strokeWidth={2.2} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void clearOverride(h)
+                            }}
+                            className="font-semibold"
+                            style={{ color: 'var(--text-3)' }}
+                          >
+                            Clear
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            startEdit(h)
+                          }}
+                          className="flex items-center gap-1 font-semibold"
+                          style={{ color: 'var(--accent-link)' }}
+                        >
+                          <Pencil size={10} strokeWidth={2.2} /> Set price
+                        </button>
                       )}
-                      {/* Crypto with no live price (unmapped symbol or a resolver miss) degrades to the
-                          stored currentValue — surface that visibly instead of looking indistinguishable
-                          from a live-priced row. */}
-                      {h.assetClass === 'Crypto' && !live && (
-                        <span
-                          className="h-[6px] w-[6px] shrink-0 rounded-full"
-                          style={{ background: '#F59E0B' }}
-                          title="Price unavailable — showing manual value"
-                        />
-                      )}
-                      {formatAmount(Math.round(valueIdr), 'IDR')}
                     </div>
-                    <div className="text-[10px] tnum" style={{ color: gainPercent >= 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}>
-                      {gainPercent >= 0 ? '+' : ''}
-                      {gainPercent.toFixed(1).replace('.', ',')}%
+                  )}
+
+                  {isEditing && (
+                    <div className="mt-2 flex items-center gap-2 pl-[52px]" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        placeholder={`Value in ${h.priceCurrency}`}
+                        autoFocus
+                        className="w-full rounded-[10px] border px-3 py-2 text-[12.5px] tnum outline-none"
+                        style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void saveOverride(h)}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white"
+                        style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
+                      >
+                        <Check size={14} strokeWidth={2.4} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={cancelEdit}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-3)' }}
+                      >
+                        <X size={14} strokeWidth={2.2} />
+                      </button>
                     </div>
-                  </div>
+                  )}
                 </div>
               )
             })}

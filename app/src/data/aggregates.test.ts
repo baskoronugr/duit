@@ -15,7 +15,7 @@ import {
   savingsPlan,
 } from './aggregates'
 import type { Account, Transaction, Holding, BudgetCategory, Goal } from './mockData'
-import type { FxToIdr } from './prices'
+import type { FxToIdr, PriceOverride } from './prices'
 
 const fx: FxToIdr = { IDR: 1, USD: 16_000, JPY: 100, SGD: 12_000, CNY: 2_200 }
 
@@ -266,6 +266,99 @@ describe('holdingValue', () => {
     expect(result.valueIdr).toBe(900 * 16_000)
     expect(result.valueIdr).not.toBe(0)
     expect(result.live).toBe(false)
+  })
+})
+
+function priceOverride(overrides: Partial<PriceOverride> = {}): PriceOverride {
+  return { id: 'h', key: 'h', kind: 'holding', value: 0, currency: 'IDR', setAt: Date.now(), ...overrides }
+}
+
+describe('holdingValue resolution order: manual override > live feed > stored fallback', () => {
+  it('a manual override wins over a fresh live crypto price', () => {
+    const btc = holding({
+      id: 'btc',
+      assetClass: 'Crypto',
+      quantity: 0.05,
+      priceCurrency: 'USD',
+      invested: 1_000,
+      currentValue: 1_400,
+    })
+    const override = priceOverride({ id: 'btc', key: 'btc', value: 999_000_000, currency: 'IDR' })
+    // cryptoUsd would happily resolve a live price (30,000) here — the override must still win.
+    const result = holdingValue(btc, fx, () => 30_000, () => override)
+    expect(result.valueIdr).toBe(999_000_000)
+    expect(result.source).toBe('manual')
+    expect(result.live).toBe(false)
+    expect(result.overrideSetAt).toBe(override.setAt)
+  })
+
+  it('live feed wins over the stored currentValue fallback when there is no override', () => {
+    const btc = holding({
+      id: 'btc',
+      assetClass: 'Crypto',
+      quantity: 0.05,
+      priceCurrency: 'USD',
+      invested: 1_000,
+      currentValue: 1_400,
+    })
+    const result = holdingValue(btc, fx, () => 30_000, () => undefined)
+    expect(result.source).toBe('live')
+    expect(result.live).toBe(true)
+    expect(result.valueIdr).toBe(0.05 * 30_000 * 16_000)
+  })
+
+  it('falls back to the stored currentValue when there is no override and no live price (e.g. Gold)', () => {
+    const antam = holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 12_000_000 })
+    const result = holdingValue(antam, fx, () => undefined, () => undefined)
+    expect(result.source).toBe('fallback')
+    expect(result.valueIdr).toBe(12_000_000)
+    expect(result.overrideSetAt).toBeNull()
+  })
+
+  it('an override on a non-crypto holding (Gold/Stocks/Reksadana) is valued in the override currency, converted to IDR', () => {
+    const bbca = holding({ id: 'bbca', assetClass: 'Stocks', priceCurrency: 'IDR', invested: 3_600_000, currentValue: 4_120_000 })
+    const override = priceOverride({ id: 'bbca', key: 'bbca', value: 200, currency: 'USD' })
+    const result = holdingValue(bbca, fx, () => undefined, () => override)
+    expect(result.valueIdr).toBe(200 * 16_000)
+    expect(result.source).toBe('manual')
+  })
+
+  it('clearing an override (resolver now returns undefined) falls back correctly to the live feed', () => {
+    const btc = holding({ id: 'btc', assetClass: 'Crypto', quantity: 0.05, priceCurrency: 'USD', invested: 1_000, currentValue: 1_400 })
+    const withOverride = holdingValue(btc, fx, () => 30_000, () => priceOverride({ id: 'btc', key: 'btc', value: 1, currency: 'IDR' }))
+    expect(withOverride.source).toBe('manual')
+
+    const cleared = holdingValue(btc, fx, () => 30_000, () => undefined)
+    expect(cleared.source).toBe('live')
+    expect(cleared.valueIdr).toBe(0.05 * 30_000 * 16_000)
+  })
+
+  it('clearing an override on a non-crypto holding falls back to the stored currentValue', () => {
+    const antam = holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 12_000_000 })
+    const cleared = holdingValue(antam, fx, () => undefined, () => undefined)
+    expect(cleared.source).toBe('fallback')
+    expect(cleared.valueIdr).toBe(12_000_000)
+  })
+
+  it('defaults to no override (production default resolver reads an empty in-memory cache in tests)', () => {
+    const antam = holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 12_000_000 })
+    const result = holdingValue(antam, fx, () => undefined)
+    expect(result.source).toBe('fallback')
+  })
+})
+
+describe('portfolioTotals with a holding override', () => {
+  it('an override changes the portfolio total immediately', () => {
+    const holdings: Holding[] = [
+      holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 12_000_000 }),
+    ]
+    const without = portfolioTotals(holdings, fx, () => undefined, () => undefined)
+    expect(without.currentValueIdr).toBe(12_000_000)
+
+    const withOverride = portfolioTotals(holdings, fx, () => undefined, (id) =>
+      id === 'antam' ? priceOverride({ id: 'antam', key: 'antam', value: 50_000_000, currency: 'IDR' }) : undefined
+    )
+    expect(withOverride.currentValueIdr).toBe(50_000_000)
   })
 })
 

@@ -16,6 +16,7 @@ import {
   type IncomeEntry,
 } from './mockData'
 import type { Snapshot } from './snapshots'
+import type { PriceOverride } from './prices'
 import { computeLedgerMigration, computeGoalsMigration, computeSubscriptionsMigration, computeCategoryMigration } from './migrate'
 
 /**
@@ -39,7 +40,7 @@ export function setHubUrl(url: string) {
   localStorage.setItem(HUB_KEY, url.trim().replace(/\/+$/, ''))
 }
 
-export type DocType = 'account' | 'transaction' | 'budget' | 'goal' | 'holding' | 'subscription' | 'income' | 'snapshot'
+export type DocType = 'account' | 'transaction' | 'budget' | 'goal' | 'holding' | 'subscription' | 'income' | 'snapshot' | 'priceOverride'
 
 export type BaseDoc = { _id: string; _rev?: string; docType: DocType; id: string }
 export type Stored<T> = T & BaseDoc
@@ -258,6 +259,11 @@ export const putIncome = (i: IncomeEntry) => putEntity('income', i)
 
 export const listSnapshots = () => listByType<Snapshot>('snapshot')
 export const putSnapshot = (s: Snapshot) => putEntity('snapshot', s)
+
+// priceOverride starts empty — there's no mock/seed data, only user-entered overrides.
+export const listPriceOverrides = () => listByType<PriceOverride>('priceOverride')
+export const putPriceOverride = (o: PriceOverride) => putEntity('priceOverride', o)
+export const deletePriceOverride = (id: string) => removeEntity('priceOverride', id)
 
 // ---- sync -----------------------------------------------------------------
 

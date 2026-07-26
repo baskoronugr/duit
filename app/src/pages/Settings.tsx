@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Plus, Landmark, CreditCard, Wallet, Layers, Banknote, Check, X } from 'lucide-react'
+import { ArrowLeft, Plus, Landmark, CreditCard, Wallet, Layers, Banknote, Check, X, Pencil } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { SyncSection } from '../components/SyncSection'
-import { formatAmount, type CurrencyCode } from '../data/currency'
+import { formatAmount, parseShorthandAmount, type CurrencyCode } from '../data/currency'
 import { type Account, type Transaction } from '../data/mockData'
-import { listAccounts, putAccount } from '../data/db'
+import { listAccounts, putAccount, putPriceOverride, deletePriceOverride } from '../data/db'
 import { useSync } from '../data/SyncContext'
 import { useCollection } from '../data/useCollection'
 import { accountBalance } from '../data/aggregates'
+import { usePrices } from '../data/PricesContext'
+import { fxRateInfo, getFeedFxToIdr, formatAge } from '../data/prices'
 
 const TYPES: { value: Account['type']; label: string; icon: LucideIcon; color: string }[] = [
   { value: 'bank', label: 'Bank', icon: Landmark, color: '#60A5FA' },
@@ -21,9 +23,14 @@ const TYPES: { value: Account['type']; label: string; icon: LucideIcon; color: s
 
 const CURRENCIES: CurrencyCode[] = ['IDR', 'USD', 'JPY', 'SGD', 'CNY']
 
+/** Currencies with a settable FX rate — IDR is the base (always 1) and isn't overridable. */
+const FX_CURRENCIES: CurrencyCode[] = ['USD', 'JPY', 'SGD', 'CNY']
+
 function typeMeta(t: Account['type']) {
   return TYPES.find((x) => x.value === t) ?? TYPES[0]
 }
+
+const SOURCE_LABEL: Record<'manual' | 'live' | 'cached', string> = { manual: 'Manual', live: 'Live', cached: 'Cached' }
 
 export function Settings() {
   const navigate = useNavigate()
@@ -31,6 +38,36 @@ export function Settings() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [adding, setAdding] = useState(false)
   const { items: txns } = useCollection<Transaction>('transaction')
+  const { meta, overrides, reloadOverrides } = usePrices()
+  const [editingFx, setEditingFx] = useState<CurrencyCode | null>(null)
+  const [fxEditValue, setFxEditValue] = useState('')
+
+  const feedFx = getFeedFxToIdr()
+  const fxRows = FX_CURRENCIES.map((c) => fxRateInfo(c, overrides, feedFx, meta))
+
+  function startFxEdit(c: CurrencyCode, info: (typeof fxRows)[number]) {
+    setEditingFx(c)
+    setFxEditValue(String(Math.round(info.rateToIdr)))
+  }
+
+  function cancelFxEdit() {
+    setEditingFx(null)
+    setFxEditValue('')
+  }
+
+  async function saveFxOverride(c: CurrencyCode) {
+    const parsed = parseShorthandAmount(fxEditValue)
+    if (parsed === null || parsed <= 0) return
+    await putPriceOverride({ id: c, key: c, kind: 'fx', value: parsed, currency: 'IDR', setAt: Date.now() })
+    await reloadOverrides()
+    cancelFxEdit()
+  }
+
+  async function clearFxOverride(c: CurrencyCode) {
+    await deletePriceOverride(c)
+    await reloadOverrides()
+    cancelFxEdit()
+  }
 
   // form state
   const [type, setType] = useState<Account['type']>('bank')
@@ -133,6 +170,95 @@ export function Settings() {
               <div className="text-[12.5px] font-semibold tnum" style={{ color: 'var(--text-2)' }}>
                 {formatAmount(accountBalance(a, txns), a.currency)}
               </div>
+            </div>
+          )
+        })}
+      </Surface>
+
+      {/* Manual FX rate overrides — Frankfurter already fetches USD/JPY/SGD/CNY live, but the
+          household can override any of them by hand and the reason to want to is visible right
+          here: source + age per currency. */}
+      <div className="mt-5 text-[12px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
+        Exchange rates
+      </div>
+      <div className="mt-1.5 text-[11px]" style={{ color: 'var(--text-3)' }}>
+        IDR value of 1 unit. Frankfurter refreshes these automatically — override one only if it's wrong.
+      </div>
+      <Surface className="mt-2 !px-[18px] !py-1">
+        <div className="flex items-center gap-3 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-bold">IDR</div>
+            <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>Base currency</div>
+          </div>
+          <div className="text-[12.5px] font-semibold tnum" style={{ color: 'var(--text-2)' }}>1</div>
+        </div>
+        {fxRows.map((info, i) => {
+          const isEditing = editingFx === info.currency
+          return (
+            <div key={info.currency} className="py-3" style={i < fxRows.length - 1 ? { borderBottom: '1px solid var(--border)' } : undefined}>
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-bold">{info.currency}</div>
+                  <div className="text-[11px]" style={{ color: info.stale ? '#F59E0B' : 'var(--text-3)' }}>
+                    {SOURCE_LABEL[info.source]} · {formatAge(info.setAt)}
+                    {info.stale ? ' · stale' : ''}
+                  </div>
+                </div>
+                {!isEditing && (
+                  <>
+                    <div className="text-right text-[12.5px] font-semibold tnum" style={{ color: 'var(--text-2)' }}>
+                      {formatAmount(Math.round(info.rateToIdr), 'IDR')}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => startFxEdit(info.currency, info)}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
+                      style={{ borderColor: 'var(--border)', color: 'var(--accent-link)' }}
+                      aria-label={`Set ${info.currency} rate`}
+                    >
+                      <Pencil size={13} strokeWidth={2} />
+                    </button>
+                    {info.source === 'manual' && (
+                      <button
+                        type="button"
+                        onClick={() => void clearFxOverride(info.currency)}
+                        className="text-[11px] font-semibold"
+                        style={{ color: 'var(--text-3)' }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              {isEditing && (
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    value={fxEditValue}
+                    onChange={(e) => setFxEditValue(e.target.value)}
+                    placeholder={`IDR per 1 ${info.currency}`}
+                    autoFocus
+                    className="w-full rounded-[10px] border px-3 py-2 text-[12.5px] tnum outline-none"
+                    style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void saveFxOverride(info.currency)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white"
+                    style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
+                  >
+                    <Check size={14} strokeWidth={2.4} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelFxEdit}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-3)' }}
+                  >
+                    <X size={14} strokeWidth={2.2} />
+                  </button>
+                </div>
+              )}
             </div>
           )
         })}

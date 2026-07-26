@@ -4,11 +4,20 @@ import {
   parseCoinGecko,
   refreshPrices,
   getFxToIdr,
+  getFeedFxToIdr,
   getCryptoUsd,
   getPricesMeta,
   DEFAULT_FX,
   STALE_MS,
   CRYPTO_IDS,
+  OVERRIDE_STALE_MS,
+  isStaleTimestamp,
+  formatAge,
+  applyFxOverrides,
+  findHoldingOverride,
+  findFxOverride,
+  fxRateInfo,
+  type PriceOverride,
 } from './prices'
 
 /** Minimal in-memory Storage stand-in — tests never touch real localStorage. */
@@ -215,5 +224,157 @@ describe('getPricesMeta', () => {
     storage.setItem('duit-prices', JSON.stringify({ fxToIdr: DEFAULT_FX, cryptoUsd: {}, fetchedAt: Date.now() }))
 
     expect(getPricesMeta(storage).stale).toBe(false)
+  })
+})
+
+function fxOverride(overrides: Partial<PriceOverride> = {}): PriceOverride {
+  return { id: 'USD', key: 'USD', kind: 'fx', value: 20_000, currency: 'IDR', setAt: Date.now(), ...overrides }
+}
+
+function holdingOverride(overrides: Partial<PriceOverride> = {}): PriceOverride {
+  return { id: 'antam', key: 'antam', kind: 'holding', value: 40_000_000, currency: 'IDR', setAt: Date.now(), ...overrides }
+}
+
+describe('isStaleTimestamp', () => {
+  it('treats null as stale (never set)', () => {
+    expect(isStaleTimestamp(null)).toBe(true)
+  })
+
+  it('treats a timestamp older than 7 days as stale', () => {
+    expect(isStaleTimestamp(Date.now() - OVERRIDE_STALE_MS - 1_000)).toBe(true)
+  })
+
+  it('treats a recent timestamp as not stale', () => {
+    expect(isStaleTimestamp(Date.now() - 1_000)).toBe(false)
+  })
+})
+
+describe('formatAge', () => {
+  it('formats null as "never"', () => {
+    expect(formatAge(null)).toBe('never')
+  })
+
+  it('formats a few days old as "Nd ago"', () => {
+    expect(formatAge(Date.now() - 3 * 24 * 60 * 60 * 1000)).toBe('3d ago')
+  })
+
+  it('formats under a minute as "just now"', () => {
+    expect(formatAge(Date.now())).toBe('just now')
+  })
+})
+
+describe('findHoldingOverride / findFxOverride', () => {
+  it('finds a holding override by key, ignoring fx-kind overrides with the same key', () => {
+    const overrides = [holdingOverride({ id: 'antam', key: 'antam' }), fxOverride({ id: 'antam', key: 'antam' })]
+    const found = findHoldingOverride('antam', overrides)
+    expect(found?.kind).toBe('holding')
+  })
+
+  it('returns undefined when no override matches', () => {
+    expect(findHoldingOverride('bbca', [holdingOverride({ key: 'antam' })])).toBeUndefined()
+    expect(findFxOverride('USD', [])).toBeUndefined()
+  })
+
+  it('finds an fx override by currency code', () => {
+    const found = findFxOverride('USD', [fxOverride({ key: 'USD', value: 20_000 })])
+    expect(found?.value).toBe(20_000)
+  })
+})
+
+describe('applyFxOverrides', () => {
+  it('replaces only the overridden currency, leaving the rest of the feed map untouched', () => {
+    const fx = { ...DEFAULT_FX }
+    const out = applyFxOverrides(fx, [fxOverride({ key: 'USD', value: 20_000 })])
+    expect(out.USD).toBe(20_000)
+    expect(out.JPY).toBe(DEFAULT_FX.JPY)
+    expect(out.IDR).toBe(1)
+  })
+
+  it('is a no-op with no overrides', () => {
+    const fx = { ...DEFAULT_FX }
+    expect(applyFxOverrides(fx, [])).toEqual(fx)
+  })
+
+  it('ignores a holding-kind override even if its key happens to match a currency code', () => {
+    const fx = { ...DEFAULT_FX }
+    const out = applyFxOverrides(fx, [holdingOverride({ key: 'USD', value: 999 })])
+    expect(out.USD).toBe(DEFAULT_FX.USD)
+  })
+})
+
+describe('getFxToIdr with overrides (resolution order: manual > live/cached feed > DEFAULT_FX)', () => {
+  it('a manual override wins over a fresh live-cached rate', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: { ...DEFAULT_FX, USD: 16_260 }, cryptoUsd: {}, fetchedAt: Date.now() }))
+
+    const withOverride = getFxToIdr(storage, [fxOverride({ key: 'USD', value: 25_000 })])
+    expect(withOverride.USD).toBe(25_000)
+  })
+
+  it('with no override, the live/cached feed value passes through unchanged', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: { ...DEFAULT_FX, USD: 16_260 }, cryptoUsd: {}, fetchedAt: Date.now() }))
+
+    expect(getFxToIdr(storage, [])).toEqual(getFeedFxToIdr(storage))
+    expect(getFxToIdr(storage, []).USD).toBe(16_260)
+  })
+
+  it('cached feed value beats the hardcoded DEFAULT_FX fallback when nothing is overridden', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: { ...DEFAULT_FX, USD: 17_500 }, cryptoUsd: {}, fetchedAt: Date.now() }))
+    expect(getFxToIdr(storage, []).USD).toBe(17_500)
+    expect(getFxToIdr(storage, []).USD).not.toBe(DEFAULT_FX.USD)
+  })
+
+  it('clearing the override (empty list again) falls back to the feed value', () => {
+    const storage = makeFakeStorage()
+    storage.setItem('duit-prices', JSON.stringify({ fxToIdr: { ...DEFAULT_FX, USD: 16_260 }, cryptoUsd: {}, fetchedAt: Date.now() }))
+
+    expect(getFxToIdr(storage, [fxOverride({ key: 'USD', value: 25_000 })]).USD).toBe(25_000)
+    // override removed
+    expect(getFxToIdr(storage, []).USD).toBe(16_260)
+  })
+
+  it('with nothing cached and no override, falls back to DEFAULT_FX', () => {
+    const storage = makeFakeStorage()
+    expect(getFxToIdr(storage, [])).toEqual(DEFAULT_FX)
+  })
+})
+
+describe('fxRateInfo', () => {
+  it('reports source "manual" and the override setAt/staleness when an override is present', () => {
+    const oldSetAt = Date.now() - OVERRIDE_STALE_MS - 1_000
+    const info = fxRateInfo('USD', [fxOverride({ key: 'USD', value: 25_000, setAt: oldSetAt })], DEFAULT_FX, {
+      fetchedAt: Date.now(),
+      stale: false,
+    })
+    expect(info).toEqual({ currency: 'USD', rateToIdr: 25_000, source: 'manual', setAt: oldSetAt, stale: true })
+  })
+
+  it('reports source "live" when no override and the feed is fresh (meta.stale false)', () => {
+    const fetchedAt = Date.now()
+    const info = fxRateInfo('USD', [], { ...DEFAULT_FX, USD: 16_260 }, { fetchedAt, stale: false })
+    expect(info.source).toBe('live')
+    expect(info.rateToIdr).toBe(16_260)
+    expect(info.stale).toBe(false)
+  })
+
+  it('reports source "cached" when no override and the feed is beyond the 6h refresh window', () => {
+    const fetchedAt = Date.now() - 1_000
+    const info = fxRateInfo('USD', [], DEFAULT_FX, { fetchedAt, stale: true })
+    expect(info.source).toBe('cached')
+  })
+
+  it('reports source "cached" and stale:true when prices were never fetched', () => {
+    const info = fxRateInfo('USD', [], DEFAULT_FX, { fetchedAt: null, stale: true })
+    expect(info.source).toBe('cached')
+    expect(info.stale).toBe(true)
+    expect(info.setAt).toBeNull()
+  })
+
+  it('a 7-day-old cached feed value is flagged stale even though nothing overrides it', () => {
+    const fetchedAt = Date.now() - OVERRIDE_STALE_MS - 1_000
+    const info = fxRateInfo('USD', [], DEFAULT_FX, { fetchedAt, stale: true })
+    expect(info.stale).toBe(true)
   })
 })

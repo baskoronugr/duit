@@ -1,6 +1,10 @@
 import type { Account, Transaction, Holding, BudgetCategory, Goal } from './mockData'
 import { toIdr, monthTotals, spentByCategory, inMonth } from './derive'
-import { getFxToIdr, getCryptoUsd, CRYPTO_IDS, type FxToIdr } from './prices'
+import { getFxToIdr, getCryptoUsd, getHoldingOverride, CRYPTO_IDS, type FxToIdr, type PriceOverride } from './prices'
+
+/** Resolves a holding's manual override, if any. Defaults to the live in-memory cache kept fresh
+ *  by PricesContext; pass an explicit resolver in tests to control resolution order precisely. */
+export type OverrideResolver = (holdingId: string) => PriceOverride | undefined
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
 
@@ -112,40 +116,57 @@ export interface HoldingValue {
   investedIdr: number
   gainIdr: number
   gainPercent: number
+  /** True only when a live crypto feed price was used (unaffected by a manual override). */
   live: boolean
+  /** Resolution order: manual override > live feed > the stored `currentValue` fallback. */
+  source: 'manual' | 'live' | 'fallback'
+  /** When `source === 'manual'`, the override's `setAt` — for the 7-day staleness reminder. */
+  overrideSetAt: number | null
 }
 
 /**
- * Values a single holding in IDR. Crypto holdings use a live price when the
- * resolver has one; otherwise (and for all other asset classes) the stored
- * currentValue is used.
+ * Values a single holding in IDR. Resolution order: a manual override (set by the user for
+ * symbols with no free price feed) beats a live crypto price beats the stored `currentValue`
+ * fallback. `overrideFor` defaults to the live in-memory override cache kept fresh by
+ * PricesContext; tests pass an explicit resolver instead of touching that module state.
  */
 export function holdingValue(
   h: Holding,
   fx: FxToIdr,
-  cryptoUsd: (coinId: string) => number | undefined
+  cryptoUsd: (coinId: string) => number | undefined,
+  overrideFor: OverrideResolver = getHoldingOverride
 ): HoldingValue {
   const investedIdr = toIdr(h.invested, h.priceCurrency, fx)
+  const override = overrideFor(h.id)
 
   let valueIdr: number
   let live: boolean
+  let source: HoldingValue['source']
 
-  const coinId = h.assetClass === 'Crypto' ? CRYPTO_IDS[h.id] : undefined
-  const livePrice = coinId ? cryptoUsd(coinId) : undefined
-
-  if (h.assetClass === 'Crypto' && coinId && typeof livePrice === 'number') {
-    const nativeUsd = h.quantity * livePrice
-    valueIdr = toIdr(nativeUsd, 'USD', fx)
-    live = true
-  } else {
-    valueIdr = toIdr(h.currentValue, h.priceCurrency, fx)
+  if (override) {
+    valueIdr = toIdr(override.value, override.currency, fx)
     live = false
+    source = 'manual'
+  } else {
+    const coinId = h.assetClass === 'Crypto' ? CRYPTO_IDS[h.id] : undefined
+    const livePrice = coinId ? cryptoUsd(coinId) : undefined
+
+    if (h.assetClass === 'Crypto' && coinId && typeof livePrice === 'number') {
+      const nativeUsd = h.quantity * livePrice
+      valueIdr = toIdr(nativeUsd, 'USD', fx)
+      live = true
+      source = 'live'
+    } else {
+      valueIdr = toIdr(h.currentValue, h.priceCurrency, fx)
+      live = false
+      source = 'fallback'
+    }
   }
 
   const gainIdr = valueIdr - investedIdr
   const gainPercent = investedIdr > 0 ? (gainIdr / investedIdr) * 100 : 0
 
-  return { holding: h, valueIdr, investedIdr, gainIdr, gainPercent, live }
+  return { holding: h, valueIdr, investedIdr, gainIdr, gainPercent, live, source, overrideSetAt: override?.setAt ?? null }
 }
 
 export interface PortfolioTotals {
@@ -158,12 +179,13 @@ export interface PortfolioTotals {
 export function portfolioTotals(
   holdings: Holding[],
   fx: FxToIdr,
-  cryptoUsd: (coinId: string) => number | undefined
+  cryptoUsd: (coinId: string) => number | undefined,
+  overrideFor: OverrideResolver = getHoldingOverride
 ): PortfolioTotals {
   let currentValueIdr = 0
   let investedIdr = 0
   for (const h of holdings) {
-    const v = holdingValue(h, fx, cryptoUsd)
+    const v = holdingValue(h, fx, cryptoUsd, overrideFor)
     currentValueIdr += v.valueIdr
     investedIdr += v.investedIdr
   }
@@ -177,12 +199,13 @@ export function netWorthIdr(
   holdings: Holding[],
   txns: Transaction[],
   fx: FxToIdr,
-  cryptoUsd: (coinId: string) => number | undefined
+  cryptoUsd: (coinId: string) => number | undefined,
+  overrideFor: OverrideResolver = getHoldingOverride
 ): number {
   return (
     cashOnHandIdr(accounts, txns, fx) -
     debtIdr(accounts, txns, fx) +
-    portfolioTotals(holdings, fx, cryptoUsd).currentValueIdr
+    portfolioTotals(holdings, fx, cryptoUsd, overrideFor).currentValueIdr
   )
 }
 
