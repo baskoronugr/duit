@@ -6,6 +6,7 @@ import {
   goalsByOwner,
   settleAccounts,
   buildSettleTransaction,
+  settlementPeriodKey,
 } from './household'
 import type { Account, Transaction, Holding, Goal } from './mockData'
 import type { FxToIdr } from './prices'
@@ -111,15 +112,18 @@ describe('ownerHousehold', () => {
     expect(bas.netWorthIdr).toBe(6_200_000)
   })
 
-  it('computes earned/spent from transactions the owner actually paid (including shared ones they paid)', () => {
+  it('computes earned/spent using the same matchesOwner attribution as Dashboard/ownerComparison', () => {
     const bas = ownerHousehold('Bas', accounts, [], goals, txns, fx, cryptoUsd, 0, 2026, 6)
     expect(bas.earnedIdr).toBe(10_000_000)
-    expect(bas.spentIdr).toBe(5_000_000) // 4,000,000 + 1,000,000 shared (Bas paid it)
+    expect(bas.spentIdr).toBe(5_000_000) // 4,000,000 own + 1,000,000 shared (Bas paid it)
+    expect(bas.sharedSpentIdr).toBe(1_000_000)
   })
 
-  it("does not attribute a shared expense to the other owner's spent (payer absorbs it)", () => {
+  it("attributes a shared expense to BOTH owners' spent, even the one who didn't pay it — matching Dashboard/ownerComparison, not payer attribution", () => {
     const tere = ownerHousehold('Tere', accounts, [], goals, txns, fx, cryptoUsd, 0, 2026, 6)
-    expect(tere.spentIdr).toBe(500_000)
+    // 500,000 her own transport + 1,000,000 shared dining that Bas actually paid
+    expect(tere.spentIdr).toBe(1_500_000)
+    expect(tere.sharedSpentIdr).toBe(1_000_000)
   })
 
   it('computes savings rate as (earned - spent) / earned', () => {
@@ -154,11 +158,16 @@ describe('ownerHousehold', () => {
     expect(bas.goalWeightFundedIdr).toBe(2_000_000)
   })
 
-  it('narrows earned/spent/topCategories to shared-only transactions when sharedOnly is set', () => {
+  it('narrows earned/spent/topCategories to shared-only transactions when sharedOnly is set (same total for both owners, since a shared expense belongs to both)', () => {
     const bas = ownerHousehold('Bas', accounts, [], goals, txns, fx, cryptoUsd, 0, 2026, 6, { sharedOnly: true })
     expect(bas.earnedIdr).toBe(0) // the income txn isn't shared
     expect(bas.spentIdr).toBe(1_000_000) // only the shared expense
+    expect(bas.sharedSpentIdr).toBe(1_000_000)
     expect(bas.topCategories.map((c) => c.name)).toEqual(['Dining'])
+
+    const tere = ownerHousehold('Tere', accounts, [], goals, txns, fx, cryptoUsd, 0, 2026, 6, { sharedOnly: true })
+    expect(tere.spentIdr).toBe(1_000_000)
+    expect(tere.sharedSpentIdr).toBe(1_000_000)
   })
 })
 
@@ -209,6 +218,85 @@ describe('sharedSummary', () => {
     expect(s.paidSharePercent.Bas).toBe(0)
     expect(s.paidSharePercent.Tere).toBe(0)
     expect(s.settleUp.amountIdr).toBe(0)
+  })
+})
+
+describe('sharedSummary settlement netting (settle-up must not be payable twice)', () => {
+  // Bas paid 600k, Tere paid 400k of shared expenses -> diff 200k -> Tere owes Bas 100k.
+  const baseTxns: Transaction[] = [
+    txn({ id: 'shared-1', owner: 'Bas', amount: -600_000, date: '2026-07-05', shared: true }),
+    txn({ id: 'shared-2', owner: 'Tere', amount: -400_000, date: '2026-07-06', shared: true }),
+  ]
+
+  function settlementTxn(overrides: Partial<Transaction>): Transaction {
+    return txn({
+      id: 'settle',
+      type: 'transfer',
+      owner: 'Tere',
+      amount: 100_000,
+      date: '2026-07-20',
+      shared: undefined,
+      settlement: true,
+      settlementPeriod: '2026-07',
+      ...overrides,
+    })
+  }
+
+  it('settling in full reduces the outstanding amount to zero and marks isSettled', () => {
+    const s = sharedSummary([...baseTxns, settlementTxn({})], fx, 2026, 6)
+    expect(s.settleUp.amountIdr).toBe(0)
+    expect(s.settleUp.debtor).toBeNull()
+    expect(s.settleUp.creditor).toBeNull()
+    expect(s.settledIdr).toBe(100_000)
+    expect(s.isSettled).toBe(true)
+  })
+
+  it('a partial settlement leaves the remainder outstanding and does not mark isSettled', () => {
+    const s = sharedSummary([...baseTxns, settlementTxn({ amount: 60_000 })], fx, 2026, 6)
+    expect(s.settleUp.amountIdr).toBe(40_000)
+    expect(s.settleUp.debtor).toBe('Tere')
+    expect(s.settleUp.creditor).toBe('Bas')
+    expect(s.settledIdr).toBe(60_000)
+    expect(s.isSettled).toBe(false)
+  })
+
+  it('a settlement recorded in a different month does not affect this month', () => {
+    const s = sharedSummary([...baseTxns, settlementTxn({ settlementPeriod: '2026-06', date: '2026-06-20' })], fx, 2026, 6)
+    expect(s.settleUp.amountIdr).toBe(100_000)
+    expect(s.settleUp.debtor).toBe('Tere')
+    expect(s.settledIdr).toBe(0)
+    expect(s.isSettled).toBe(false)
+  })
+
+  it('a second settlement after the debt is already paid off cannot create new outstanding debt or duplicate the transfer effect', () => {
+    const s = sharedSummary(
+      [...baseTxns, settlementTxn({ id: 'settle-1' }), settlementTxn({ id: 'settle-2' })],
+      fx,
+      2026,
+      6
+    )
+    expect(s.settleUp.amountIdr).toBe(0)
+    expect(s.settleUp.debtor).toBeNull()
+    expect(s.settledIdr).toBe(200_000) // both transfers counted, but outstanding floors at 0
+    expect(s.isSettled).toBe(true)
+  })
+
+  it('does not mark isSettled when there was never any debt (paid equally, nothing recorded)', () => {
+    const equalTxns: Transaction[] = [
+      txn({ id: 'a', owner: 'Bas', amount: -500_000, date: '2026-07-05', shared: true }),
+      txn({ id: 'b', owner: 'Tere', amount: -500_000, date: '2026-07-06', shared: true }),
+    ]
+    const s = sharedSummary(equalTxns, fx, 2026, 6)
+    expect(s.settleUp.amountIdr).toBe(0)
+    expect(s.isSettled).toBe(false)
+  })
+})
+
+describe('settlementPeriodKey', () => {
+  it('formats a zero-based month index as a 1-based, zero-padded YYYY-MM key', () => {
+    expect(settlementPeriodKey(2026, 6)).toBe('2026-07')
+    expect(settlementPeriodKey(2026, 0)).toBe('2026-01')
+    expect(settlementPeriodKey(2026, 11)).toBe('2026-12')
   })
 })
 
@@ -267,7 +355,7 @@ describe('buildSettleTransaction', () => {
   it('builds a transfer transaction debiting the debtor and crediting the creditor', () => {
     const from = account({ id: 'tere-bank', owner: 'Tere', name: 'Tere Bank' })
     const to = account({ id: 'bas-bank', owner: 'Bas', name: 'Bas Bank' })
-    const t = buildSettleTransaction('Tere', 'Bas', 242_000, from, to, 'txn-1', '2026-07-26')
+    const t = buildSettleTransaction('Tere', 'Bas', 242_000, from, to, 'txn-1', '2026-07-26', '2026-07')
 
     expect(t.type).toBe('transfer')
     expect(t.owner).toBe('Tere')
@@ -277,5 +365,7 @@ describe('buildSettleTransaction', () => {
     expect(t.currency).toBe('IDR')
     expect(t.id).toBe('txn-1')
     expect(t.date).toBe('2026-07-26')
+    expect(t.settlement).toBe(true)
+    expect(t.settlementPeriod).toBe('2026-07')
   })
 })

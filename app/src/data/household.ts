@@ -4,11 +4,17 @@
  * instead of reimplementing FX conversion, category breakdown, or goal-saved derivation.
  * All money is expressed in IDR.
  *
- * Ownership note: a "shared" transaction is still recorded with a single `owner` — the person
- * who actually paid from their account — so per-owner earned/spent below simply filters by
- * `t.owner === owner`. This differs from `analysis.ownerComparison` / `derive.matchesOwner`,
- * which count a shared expense for *both* people (used to answer "what did this person benefit
- * from"); here we're answering "who actually paid", which is what the settle-up math needs.
+ * Ownership note: per-owner `earned`/`spent` use `matchesOwner` — the SAME attribution as
+ * `Dashboard` and `analysis.ownerComparison` — so a shared expense counts for *both* people
+ * (it answers "what did this person benefit from"), and the three screens never disagree. The
+ * shared portion is broken out separately as `sharedSpentIdr` so it's visible, not hidden inside
+ * the total.
+ *
+ * A *different* concept — "who actually paid" (`t.owner === owner`, ignoring `shared`) — is used
+ * ONLY for the settle-up math in `sharedSummary` below, where it's labelled "paid" in the UI. Do
+ * not use payer attribution for earned/spent, and do not use matchesOwner attribution for
+ * settle-up: they answer different questions and mixing them reintroduces the inconsistency this
+ * module was fixed to remove.
  *
  * Net worth share intentionally reuses the exact same ownership attribution as
  * `Dashboard`'s owner filter and `analysis.ownerComparison` (owner-filtered accounts/holdings,
@@ -16,7 +22,7 @@
  */
 import type { Account, Transaction, Holding, Goal } from './mockData'
 import type { FxToIdr } from './prices'
-import { monthTotals, toIdr, inMonth } from './derive'
+import { monthTotals, toIdr, inMonth, matchesOwner } from './derive'
 import { netWorthIdr, goalSaved } from './aggregates'
 import { categoryBreakdown, type CategorySlice } from './analysis'
 
@@ -29,6 +35,9 @@ export interface OwnerHousehold {
   cardCount: number
   earnedIdr: number
   spentIdr: number
+  /** Portion of spentIdr that came from transactions marked `shared` (paid by either owner) —
+   *  surfaced so a shared expense counted toward this owner's spend is visible, not hidden. */
+  sharedSpentIdr: number
   netWorthIdr: number
   /** (earned - spent) / earned * 100, 0 when earned <= 0. */
   savingsRatePercent: number
@@ -59,11 +68,18 @@ export function ownerHousehold(
   const accountCount = ownerAccounts.filter((a) => a.type !== 'credit_card').length
   const cardCount = ownerAccounts.filter((a) => a.type === 'credit_card').length
 
-  let ownerTxns = txns.filter((t) => t.owner === owner)
+  let ownerTxns = txns.filter((t) => matchesOwner(t, owner))
   if (options.sharedOnly) ownerTxns = ownerTxns.filter((t) => t.shared === true)
 
   const { spent, income: earned } = monthTotals(ownerTxns, year, month0, fx)
   const savingsRatePercent = earned > 0 ? ((earned - spent) / earned) * 100 : 0
+
+  const { spent: sharedSpent } = monthTotals(
+    ownerTxns.filter((t) => t.shared === true),
+    year,
+    month0,
+    fx
+  )
 
   const netWorth = netWorthIdr(
     ownerAccounts,
@@ -85,6 +101,7 @@ export function ownerHousehold(
     cardCount,
     earnedIdr: earned,
     spentIdr: spent,
+    sharedSpentIdr: sharedSpent,
     netWorthIdr: netWorth,
     savingsRatePercent,
     topCategories,
@@ -104,8 +121,19 @@ export interface SharedSummary {
   paidByOwner: Record<HouseholdOwner, number>
   /** Percent of totalIdr each owner paid, 0/0 guarded when totalIdr is 0. */
   paidSharePercent: Record<HouseholdOwner, number>
-  /** To split 50/50: half the gap between what each owner paid, naming the debtor. Zero when equal. */
+  /** To split 50/50: half the gap between what each owner paid, naming the debtor, net of any
+   *  settlement transfers already recorded for this period. Zero when equal or fully settled. */
   settleUp: SettleUp
+  /** Sum of settlement transfers already recorded for this period (see `settlementPeriodKey`). */
+  settledIdr: number
+  /** True when the 50/50 split produced a real debt (rawAmountIdr > 0) that recorded settlements
+   *  have now fully paid off — distinct from "paid equally, nothing was ever owed". */
+  isSettled: boolean
+}
+
+/** "YYYY-MM" key identifying the settle-up period a settlement transaction pays down. */
+export function settlementPeriodKey(year: number, month0: number): string {
+  return `${year}-${String(month0 + 1).padStart(2, '0')}`
 }
 
 /** Shared-expense summary + settle-up for the given month. */
@@ -126,14 +154,27 @@ export function sharedSummary(txns: Transaction[], fx: FxToIdr, year: number, mo
   }
 
   const diff = paidByOwner.Bas - paidByOwner.Tere
+  const rawAmountIdr = Math.abs(diff) / 2
+
+  // Net out settlement transfers already recorded for this exact period — otherwise a settled
+  // debt is invisible to this function (it only looks at `type === 'expense'`) and the Settle
+  // action can pay the same debt over and over.
+  const period = settlementPeriodKey(year, month0)
+  const settledIdr = txns
+    .filter((t) => t.type === 'transfer' && t.settlement === true && t.settlementPeriod === period)
+    .reduce((sum, t) => sum + Math.abs(toIdr(t.amount, t.currency, fx)), 0)
+
+  const outstandingIdr = Math.max(0, rawAmountIdr - settledIdr)
+  const isSettled = rawAmountIdr > 0 && settledIdr > 0 && outstandingIdr <= 0
+
   const settleUp: SettleUp =
-    diff === 0
+    outstandingIdr <= 0
       ? { debtor: null, creditor: null, amountIdr: 0 }
       : diff > 0
-        ? { debtor: 'Tere', creditor: 'Bas', amountIdr: diff / 2 }
-        : { debtor: 'Bas', creditor: 'Tere', amountIdr: Math.abs(diff) / 2 }
+        ? { debtor: 'Tere', creditor: 'Bas', amountIdr: outstandingIdr }
+        : { debtor: 'Bas', creditor: 'Tere', amountIdr: outstandingIdr }
 
-  return { totalIdr, count: sharedTxns.length, paidByOwner, paidSharePercent, settleUp }
+  return { totalIdr, count: sharedTxns.length, paidByOwner, paidSharePercent, settleUp, settledIdr, isSettled }
 }
 
 export interface NetWorthSplit {
@@ -214,7 +255,8 @@ export function buildSettleTransaction(
   fromAccount: Account,
   toAccount: Account,
   id: string,
-  dateISO: string
+  dateISO: string,
+  settlementPeriod: string
 ): Transaction {
   return {
     id,
@@ -230,5 +272,7 @@ export function buildSettleTransaction(
     owner: debtor,
     source: 'manual',
     type: 'transfer',
+    settlement: true,
+    settlementPeriod,
   }
 }

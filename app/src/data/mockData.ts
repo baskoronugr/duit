@@ -52,6 +52,13 @@ export interface Transaction {
   type: 'expense' | 'income' | 'transfer'
   /** Joint/shared expense: benefits both people though paid from one account (owner stays the payer). Missing/false = not shared. */
   shared?: boolean
+  /** True only for a transfer created by Household's "Settle" action. Lets `sharedSummary` recognize
+   *  its own settlement transfers (which are otherwise invisible to the shared-expense filter, since
+   *  they're `type: 'transfer'` not `type: 'expense'`) so it can net them against the outstanding
+   *  balance instead of leaving a paid debt looking unpaid. */
+  settlement?: true
+  /** "YYYY-MM" month this settlement transfer pays down. Only set when `settlement` is true. */
+  settlementPeriod?: string
 }
 
 export const transactions: Transaction[] = [

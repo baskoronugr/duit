@@ -17,6 +17,7 @@ import {
   goalsByOwner,
   settleAccounts,
   buildSettleTransaction,
+  settlementPeriodKey,
   type OwnerHousehold,
 } from '../data/household'
 
@@ -45,6 +46,7 @@ export function Household() {
 
   const [view, setView] = useState<ViewMode>('side')
   const [settling, setSettling] = useState(false)
+  const [settleError, setSettleError] = useState<string | null>(null)
 
   const now = new Date()
   const year = now.getFullYear()
@@ -66,7 +68,9 @@ export function Household() {
     shared.count === 0
       ? 'No shared expenses recorded this month yet.'
       : !debtor || !creditor
-      ? 'Bas and Tere are settled up — nothing to transfer.'
+      ? shared.isSettled
+        ? 'Already settled for this month — nothing more to transfer.'
+        : 'Bas and Tere are settled up — nothing to transfer.'
       : !resolvedAccounts.from
         ? `${debtor} has no account to settle from.`
         : !resolvedAccounts.to
@@ -81,6 +85,7 @@ export function Household() {
     )
     if (!ok) return
     setSettling(true)
+    setSettleError(null)
     try {
       const tx = buildSettleTransaction(
         debtor,
@@ -89,10 +94,13 @@ export function Household() {
         resolvedAccounts.from,
         resolvedAccounts.to,
         newId('txn'),
-        new Date().toISOString().slice(0, 10)
+        new Date().toISOString().slice(0, 10),
+        settlementPeriodKey(year, month0)
       )
       await putTransaction(tx)
       await reloadTxns()
+    } catch {
+      setSettleError('Could not record the settlement — please try again.')
     } finally {
       setSettling(false)
     }
@@ -121,10 +129,15 @@ export function Household() {
             canSettle={canSettle}
             settling={settling}
             disabledReason={settleDisabledReason}
+            settleError={settleError}
             onSettle={handleSettle}
           />
-          <NetWorthCard split={nwSplit} bas={bas} tere={tere} />
-          <GoalsCard goals={goalRows} />
+          {view === 'side' && (
+            <>
+              <NetWorthCard split={nwSplit} bas={bas} tere={tere} />
+              <GoalsCard goals={goalRows} />
+            </>
+          )}
         </div>
       </div>
 
@@ -149,10 +162,15 @@ export function Household() {
               canSettle={canSettle}
               settling={settling}
               disabledReason={settleDisabledReason}
+              settleError={settleError}
               onSettle={handleSettle}
             />
-            <NetWorthCard split={nwSplit} bas={bas} tere={tere} />
-            <GoalsCard goals={goalRows} />
+            {view === 'side' && (
+              <>
+                <NetWorthCard split={nwSplit} bas={bas} tere={tere} />
+                <GoalsCard goals={goalRows} />
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -226,6 +244,16 @@ function OwnerCard({ stat, gradient, border }: { stat: OwnerHousehold; gradient:
             −{formatAmount(stat.spentIdr, 'IDR')}
           </b>
         </div>
+        {stat.sharedSpentIdr > 0 && (
+          <div className="flex justify-between pl-3">
+            <span className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+              of which shared
+            </span>
+            <span className="tnum text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+              −{formatAmount(stat.sharedSpentIdr, 'IDR')}
+            </span>
+          </div>
+        )}
         <div className="flex justify-between">
           <span style={{ color: 'var(--text-3)' }}>net worth share</span>
           <b className="tnum">{formatAmount(stat.netWorthIdr, 'IDR')}</b>
@@ -278,12 +306,14 @@ function SharedExpensesCard({
   canSettle,
   settling,
   disabledReason,
+  settleError,
   onSettle,
 }: {
   shared: ReturnType<typeof sharedSummary>
   canSettle: boolean
   settling: boolean
   disabledReason: string | null
+  settleError: string | null
   onSettle: () => void
 }) {
   const { debtor, creditor, amountIdr } = shared.settleUp
@@ -325,6 +355,14 @@ function SharedExpensesCard({
                 {formatAmount(amountIdr, 'IDR')}
               </b>
             </>
+          ) : shared.isSettled ? (
+            <>
+              Settled —{' '}
+              <b className="tnum" style={{ color: POSITIVE }}>
+                {formatAmount(shared.settledIdr, 'IDR')}
+              </b>{' '}
+              transferred this month.
+            </>
           ) : (
             'Bas and Tere are settled up.'
           )}
@@ -340,6 +378,11 @@ function SharedExpensesCard({
           </button>
         </div>
       </div>
+      {settleError && (
+        <div className="mt-2.5 text-[10.5px]" style={{ color: NEGATIVE }}>
+          {settleError}
+        </div>
+      )}
     </Surface>
   )
 }
