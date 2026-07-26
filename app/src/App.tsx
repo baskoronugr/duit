@@ -19,6 +19,7 @@ import { AssistantChat } from './pages/AssistantChat'
 import { More } from './pages/More'
 import { AddHub } from './pages/AddHub'
 import { Income } from './pages/Income'
+import { Recurring } from './pages/Recurring'
 import { Subscriptions } from './pages/Subscriptions'
 import { EditSubscription } from './pages/EditSubscription'
 import { SuggestBudgets } from './pages/SuggestBudgets'
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/budgets" element={<Budgets />} />
           <Route path="/budgets/suggest" element={<SuggestBudgets />} />
           <Route path="/budgets/:id/edit" element={<EditBudget />} />
+          <Route path="/recurring" element={<Recurring />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/goals/:id/edit" element={<EditGoal />} />
           <Route path="/investments" element={<Investments />} />
