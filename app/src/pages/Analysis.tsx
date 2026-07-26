@@ -564,7 +564,7 @@ function CategoryDeepDivePanel({
       <div className="fixed inset-0 z-50 bg-black/50" onClick={onClose} aria-hidden="true" />
       <div
         className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col overflow-y-auto rounded-t-[24px] border-t p-5 lg:inset-y-0 lg:right-0 lg:left-auto lg:bottom-auto lg:h-full lg:w-[380px] lg:max-h-none lg:rounded-t-none lg:rounded-l-[24px] lg:border-t-0 lg:border-l"
-        style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+        style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-dropdown)' }}
         role="dialog"
         aria-label={`${dive.name} deep dive`}
       >

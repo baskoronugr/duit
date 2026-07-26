@@ -36,6 +36,8 @@
   --nav-bg: rgba(28, 28, 34, 0.94);
   --nav-pill: #f5f5f7;
   --nav-pill-ink: #111114;
+  --shadow-nav: 0 14px 36px rgba(0, 0, 0, 0.35);
+  --shadow-dropdown: 0 20px 45px rgba(0, 0, 0, 0.45);
 }
 
 :root[data-theme="light"] {
@@ -52,6 +54,8 @@
   --nav-bg: rgba(255, 255, 255, 0.94);
   --nav-pill: #141417;
   --nav-pill-ink: #ffffff;
+  --shadow-nav: 0 14px 36px rgba(23, 23, 35, 0.12);
+  --shadow-dropdown: 0 20px 45px rgba(23, 23, 35, 0.18);
 }
 
 @media (prefers-color-scheme: light) {
@@ -69,6 +73,8 @@
     --nav-bg: rgba(255, 255, 255, 0.94);
     --nav-pill: #141417;
     --nav-pill-ink: #ffffff;
+    --shadow-nav: 0 14px 36px rgba(23, 23, 35, 0.12);
+    --shadow-dropdown: 0 20px 45px rgba(23, 23, 35, 0.18);
   }
 }
 

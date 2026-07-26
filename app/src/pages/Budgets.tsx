@@ -71,8 +71,8 @@ export function Budgets() {
           </button>
           {monthOpen && (
             <div
-              className="absolute right-0 top-full z-20 mt-2 w-40 overflow-hidden rounded-[16px] border shadow-lg"
-              style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+              className="absolute right-0 top-full z-20 mt-2 w-40 overflow-hidden rounded-[16px] border"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-dropdown)' }}
             >
               {MONTHS.map((m) => (
                 <button

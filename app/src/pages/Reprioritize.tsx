@@ -26,7 +26,7 @@ export function Reprioritize() {
           </div>
           <div
             className="rounded-full px-2.5 py-1.5 text-[10px] font-bold"
-            style={{ background: 'rgba(255,255,255,.07)', color: 'var(--text-3)' }}
+            style={{ background: 'var(--track)', color: 'var(--text-3)' }}
           >
             PROPOSAL
           </div>

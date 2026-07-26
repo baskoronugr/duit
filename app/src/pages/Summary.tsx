@@ -155,7 +155,7 @@ export function Summary() {
       <div className="mt-2 flex gap-2.5">
         <StatTile label="Income" value={formatAmount(incomeValue, 'IDR')} color="#34D399" />
         <StatTile label="Spending" value={formatAmount(spend.spent, 'IDR')} color="#F87171" />
-        <StatTile label="Saved" value={formatAmount(savingsThisMonth, 'IDR')} color="#B79AF8" />
+        <StatTile label="Saved" value={formatAmount(savingsThisMonth, 'IDR')} color="var(--accent-link)" />
       </div>
       <Surface className="mt-2.5 flex items-center gap-3">
         <div

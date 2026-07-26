@@ -123,7 +123,7 @@ export function Accounts() {
 
       {/* Money map */}
       <Surface className="mt-[18px] !px-[18px] !py-1.5">
-        <MoneyMapRow initial="B" color="#B79AF8" bg="rgba(180,76,246,.16)" name="BCA" sub="2 pockets" amount={formatAmount(bcaBalance, 'IDR')} expandable />
+        <MoneyMapRow initial="B" color="var(--accent-link)" bg="rgba(180,76,246,.16)" name="BCA" sub="2 pockets" amount={formatAmount(bcaBalance, 'IDR')} expandable />
         <PocketRow name="Utama" sub="daily spending" amount={formatAmount(bcaBalance - bcaEmergencyBalance, 'IDR')} />
         <PocketRow name="Darurat" sub="locked pocket" amount={formatAmount(bcaEmergencyBalance, 'IDR')} last />
         <MoneyMapRow initial="J" color="#F6CE45" bg="rgba(246,206,69,.14)" name="Bank Jago" sub="Tere" amount="Rp 21.750.000" expandable chevron="right" />
@@ -138,7 +138,7 @@ export function Accounts() {
           subAmount="≈ Rp 46.312.500"
         />
         <MoneyMapRow initial="G" color="#34D399" bg="rgba(52,211,153,.14)" name="GoPay" sub="e-money · shared" amount="Rp 745.000" />
-        <MoneyMapRow initial="C" color="#C9C9D1" bg="rgba(255,255,255,.07)" name="Cash" sub="wallet drawer" amount="Rp 1.200.000" last />
+        <MoneyMapRow initial="C" color="var(--text-2)" bg="var(--track)" name="Cash" sub="wallet drawer" amount="Rp 1.200.000" last />
       </Surface>
 
       {/* Credit card */}

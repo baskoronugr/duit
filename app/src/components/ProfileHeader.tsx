@@ -53,8 +53,8 @@ export function ProfileHeader({
         <>
           <button className="fixed inset-0 z-10 cursor-default" onClick={() => setOpen(false)} aria-hidden />
           <div
-            className="absolute left-0 top-[58px] z-20 w-[230px] overflow-hidden rounded-[18px] border shadow-xl"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+            className="absolute left-0 top-[58px] z-20 w-[230px] overflow-hidden rounded-[18px] border"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-dropdown)' }}
           >
             <div className="px-4 pb-1.5 pt-3 text-[11px] font-bold uppercase tracking-[1px]" style={{ color: 'var(--text-3)' }}>
               Who's using Duit?

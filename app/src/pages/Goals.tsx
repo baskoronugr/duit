@@ -100,7 +100,7 @@ export function Goals() {
                   </div>
                   <div
                     className="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
-                    style={{ background: 'rgba(255,255,255,.07)', color: 'var(--text-3)' }}
+                    style={{ background: 'var(--track)', color: 'var(--text-3)' }}
                   >
                     {BACKING_LABEL[g.backing]}
                   </div>

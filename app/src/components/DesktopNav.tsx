@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { Home, Wallet, Receipt, PiggyBank, CalendarClock, Target, Users, TrendingUp, LineChart, FileText, Settings, Plus, Check, ChevronDown } from 'lucide-react'
+import { Home, Wallet, Receipt, PiggyBank, CalendarClock, Target, Users, TrendingUp, LineChart, FileText, Settings, Plus, Check, ChevronDown, Sun, Moon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useProfile, type ActiveMember } from '../theme/ProfileContext'
+import { useTheme } from '../theme/ThemeContext'
 import { SyncBadge } from './SyncBadge'
 
 interface NavItem {
@@ -33,6 +34,7 @@ const NAV_ITEMS: NavItem[] = [
  */
 export function DesktopNav() {
   const { active, setActive } = useProfile()
+  const { theme, toggleTheme } = useTheme()
   const [open, setOpen] = useState(false)
 
   function choose(m: ActiveMember) {
@@ -43,7 +45,7 @@ export function DesktopNav() {
   return (
     <aside
       className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[240px] lg:flex-col lg:border-r lg:px-3 lg:py-5"
-      style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow-nav)' }}
     >
       <Link to="/" className="flex items-center gap-2.5 px-2 pb-5">
         <div
@@ -87,6 +89,20 @@ export function DesktopNav() {
           Quick add
         </Link>
 
+        <button
+          onClick={toggleTheme}
+          className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[12px] font-semibold"
+          style={{ color: 'var(--text-3)' }}
+        >
+          <div
+            className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full"
+            style={{ background: 'var(--surface-2)', color: 'var(--text-2)' }}
+          >
+            {theme === 'dark' ? <Moon size={14} strokeWidth={1.8} /> : <Sun size={14} strokeWidth={1.8} />}
+          </div>
+          Theme · {theme === 'dark' ? 'Dark' : 'Light'}
+        </button>
+
         <div className="relative border-t pt-2.5" style={{ borderColor: 'var(--border)' }}>
           <button
             onClick={() => setOpen((o) => !o)}
@@ -112,8 +128,8 @@ export function DesktopNav() {
             <>
               <button className="fixed inset-0 z-10 cursor-default" onClick={() => setOpen(false)} aria-hidden />
               <div
-                className="absolute bottom-[54px] left-0 z-20 w-full overflow-hidden rounded-[16px] border shadow-xl"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+                className="absolute bottom-[54px] left-0 z-20 w-full overflow-hidden rounded-[16px] border"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-dropdown)' }}
               >
                 {(['Bas', 'Tere'] as ActiveMember[]).map((m) => (
                   <button key={m} onClick={() => choose(m)} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left">

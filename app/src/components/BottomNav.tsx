@@ -14,8 +14,8 @@ const items2 = [
 export function BottomNav() {
   return (
     <nav
-      className="fixed bottom-[18px] left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border p-2 shadow-[0_14px_36px_rgba(0,0,0,0.25)] lg:hidden"
-      style={{ background: 'var(--nav-bg)', borderColor: 'var(--border-strong)' }}
+      className="fixed bottom-[18px] left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border p-2 lg:hidden"
+      style={{ background: 'var(--nav-bg)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-nav)' }}
     >
       {items.map(({ to, label, icon: Icon }) => (
         <NavLink

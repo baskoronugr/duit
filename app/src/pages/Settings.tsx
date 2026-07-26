@@ -16,7 +16,7 @@ const TYPES: { value: Account['type']; label: string; icon: LucideIcon; color: s
   { value: 'credit_card', label: 'Credit card', icon: CreditCard, color: '#F87171' },
   { value: 'pocket', label: 'Pocket', icon: Layers, color: '#F6CE45' },
   { value: 'emoney', label: 'E-money', icon: Wallet, color: '#34D399' },
-  { value: 'cash', label: 'Cash', icon: Banknote, color: '#C9C9D1' },
+  { value: 'cash', label: 'Cash', icon: Banknote, color: 'var(--text-2)' },
 ]
 
 const CURRENCIES: CurrencyCode[] = ['IDR', 'USD', 'JPY', 'SGD', 'CNY']
