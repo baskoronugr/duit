@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Trash2, Sparkles, ShoppingCart, AlertTriangle, Camera, Upload, Check } from 'lucide-react'
+import { ArrowLeft, Trash2, AlertTriangle, Camera, Upload, ChevronDown, Check } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { parseShorthandAmount, formatAmount } from '../data/currency'
 import { putTransaction, newId } from '../data/db'
@@ -22,19 +22,31 @@ const CAT_COLOR: Record<string, string> = {
   Home: '#F6CE45',
 }
 
+/** Formats "now" the same way the (currently manual) date field displays, e.g. "26 Jul 2026 · 21:47". */
+function formatReceiptDate(d: Date): string {
+  const day = d.getDate()
+  const month = d.toLocaleDateString('en-GB', { month: 'short' })
+  const year = d.getFullYear()
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${day} ${month} ${year} · ${hh}:${mm}`
+}
+
 export function ReceiptScan() {
   const navigate = useNavigate()
   const { active } = useProfile()
+  const other = active === 'Bas' ? 'Tere' : 'Bas'
   const { items: accounts } = useCollection<Account>('account')
   const fileRef = useRef<HTMLInputElement>(null)
   const [stage, setStage] = useState<Stage>('capture')
   const [image, setImage] = useState<string | null>(null)
 
-  // editable extracted fields
-  const [merchant, setMerchant] = useState('Superindo Cilandak')
-  const [amount, setAmount] = useState('187500')
-  const [date, setDate] = useState('19 Jul 2026 · 10:24')
-  const [category, setCategory] = useState('Groceries')
+  // There is no OCR wired up yet (blocked on a Gemini/vision API key) — these start blank/neutral
+  // and the person filing the receipt fills them in themselves.
+  const [merchant, setMerchant] = useState('')
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(() => formatReceiptDate(new Date()))
+  const [category, setCategory] = useState(categoriesList[0])
   const [accountId, setAccountId] = useState('')
 
   useEffect(() => {
@@ -44,11 +56,20 @@ export function ReceiptScan() {
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     if (f) setImage(URL.createObjectURL(f))
-    // simulate AI extraction completing
     setStage('review')
   }
 
+  function discard() {
+    setImage(null)
+    setMerchant('')
+    setAmount('')
+    setDate(formatReceiptDate(new Date()))
+    setCategory(categoriesList[0])
+    setStage('capture')
+  }
+
   const parsedAmount = parseShorthandAmount(amount)
+  const canSave = merchant.trim() !== '' && parsedAmount !== null && parsedAmount > 0
 
   if (stage === 'capture') {
     return (
@@ -72,7 +93,7 @@ export function ReceiptScan() {
           </div>
           <div className="mt-4 text-[17px] font-bold">Capture a receipt</div>
           <div className="mx-auto mt-1.5 max-w-[280px] text-[12.5px]" style={{ color: 'var(--text-3)' }}>
-            Take a live photo or upload one. Claude reads the amount, merchant, date and suggests a category.
+            Take a live photo or upload one, then fill in the amount, merchant and category yourself.
           </div>
         </div>
 
@@ -96,7 +117,7 @@ export function ReceiptScan() {
           </button>
         </div>
         <div className="mt-4 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-          image is sent to Google Gemini (free tier) for reading · turn off in Settings
+          the photo stays on this device — nothing is uploaded automatically
         </div>
       </Screen>
     )
@@ -111,7 +132,7 @@ export function ReceiptScan() {
           </IconBtn>
         </button>
         <div className="text-[15px] font-extrabold">Review scan</div>
-        <button onClick={() => setStage('capture')}>
+        <button onClick={discard}>
           <IconBtn>
             <Trash2 size={17} strokeWidth={1.8} />
           </IconBtn>
@@ -127,17 +148,11 @@ export function ReceiptScan() {
         ) : (
           <div
             className="flex h-[150px] items-center justify-center"
-            style={{ background: 'linear-gradient(180deg,#2A2A32,#1F1F25)', color: '#5C5C66' }}
+            style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
           >
             <span className="text-[10.5px]">receipt photo</span>
           </div>
         )}
-        <div
-          className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10.5px] font-bold text-white"
-          style={{ background: 'rgba(180,76,246,.9)' }}
-        >
-          <Sparkles size={11} strokeWidth={2.4} /> Claude read this
-        </div>
       </div>
 
       <div className="mt-3 text-[11px]" style={{ color: 'var(--text-3)' }}>
@@ -145,40 +160,46 @@ export function ReceiptScan() {
       </div>
 
       <Surface className="mt-2 !px-[18px] !py-1.5">
-        <TextField label="Merchant" value={merchant} onChange={setMerchant} confidence="high" />
+        <TextField
+          label="Merchant"
+          value={merchant}
+          onChange={setMerchant}
+          placeholder="Add merchant"
+          confidence={merchant.trim() ? 'high' : 'low'}
+        />
         <AmountField
           label="Total"
           value={amount}
           onChange={setAmount}
           display={parsedAmount !== null ? formatAmount(parsedAmount, 'IDR') : amount}
-          confidence="high"
+          confidence={parsedAmount !== null && parsedAmount > 0 ? 'high' : 'low'}
         />
         <TextField label="Date" value={date} onChange={setDate} confidence="high" />
-        <SelectField label="Category" value={category} onChange={setCategory} options={categoriesList} confidence="low" pill />
-        <AccountSelectField label="Account" value={accountId} onChange={setAccountId} accounts={accounts} confidence="high" />
+        <SelectField label="Category" value={category} onChange={setCategory} options={categoriesList} confidence="high" pill />
+        <AccountSelectField label="Account" value={accountId} onChange={setAccountId} accounts={accounts} />
       </Surface>
 
-      <div
-        className="mt-3 flex items-center gap-2.5 rounded-[18px] border px-4 py-3"
-        style={{ background: 'var(--surface)', borderColor: 'rgba(245,158,11,.3)' }}
-      >
+      {!canSave && (
         <div
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-          style={{ background: 'rgba(245,158,11,.14)', color: '#F59E0B' }}
+          className="mt-3 flex items-center gap-2.5 rounded-[18px] border px-4 py-3"
+          style={{ background: 'var(--surface)', borderColor: 'rgba(245,158,11,.3)' }}
         >
-          <AlertTriangle size={15} strokeWidth={2} />
+          <div
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+            style={{ background: 'rgba(245,158,11,.14)', color: '#F59E0B' }}
+          >
+            <AlertTriangle size={15} strokeWidth={2} />
+          </div>
+          <div className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-2)' }}>
+            Add a merchant and an amount above before saving.
+          </div>
         </div>
-        <div className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-2)' }}>
-          Category is a guess — tap it above to change.{' '}
-          <span className="font-bold" style={{ color: '#F59E0B' }}>
-            Split into 2 categories?
-          </span>
-        </div>
-      </div>
+      )}
 
       <button
+        disabled={!canSave}
         onClick={async () => {
-          const parsed = parseShorthandAmount(amount.replace(/[^\d.,km]/gi, '')) ?? 0
+          if (!canSave || parsedAmount === null) return
           const selectedAccount = accounts.find((a) => a.id === accountId)
           await putTransaction({
             id: newId('txn'),
@@ -187,7 +208,7 @@ export function ReceiptScan() {
             categoryColor: CAT_COLOR[category] ?? '#8E8E99',
             account: selectedAccount?.name ?? '',
             accountId: selectedAccount?.id ?? '',
-            amount: -Math.abs(parsed),
+            amount: -Math.abs(parsedAmount),
             currency: 'IDR',
             date: new Date().toISOString().slice(0, 10),
             owner: active,
@@ -196,13 +217,13 @@ export function ReceiptScan() {
           })
           navigate('/transactions')
         }}
-        className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_10px_26px_rgba(124,58,237,0.4)]"
+        className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_10px_26px_rgba(124,58,237,0.4)] disabled:opacity-40"
         style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
       >
         <Check size={18} strokeWidth={2.4} /> Looks right — save
       </button>
       <div className="mt-2.5 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-        saves to your expenses &amp; syncs to Tere
+        saves to your expenses &amp; syncs to {other}
       </div>
     </Screen>
   )
@@ -228,11 +249,13 @@ function TextField({
   value,
   onChange,
   confidence,
+  placeholder,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   confidence: 'high' | 'low'
+  placeholder?: string
 }) {
   return (
     <label className="flex items-center justify-between gap-3 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
@@ -243,6 +266,7 @@ function TextField({
         <input
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
           className="w-[190px] rounded-lg bg-transparent px-2 py-1 text-right text-[13.5px] font-bold outline-none focus:bg-[var(--surface-2)]"
           style={{ color: 'var(--text)' }}
         />
@@ -297,13 +321,11 @@ function AccountSelectField({
   value,
   onChange,
   accounts,
-  confidence,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   accounts: Account[]
-  confidence: 'high' | 'low'
 }) {
   return (
     <div className="flex items-center justify-between gap-3 py-3">
@@ -323,7 +345,7 @@ function AccountSelectField({
             </option>
           ))}
         </select>
-        <Dot confidence={confidence} />
+        <ChevronDown size={14} strokeWidth={2} style={{ color: 'var(--text-3)' }} />
       </span>
     </div>
   )
@@ -344,6 +366,7 @@ function SelectField({
   confidence: 'high' | 'low'
   pill?: boolean
 }) {
+  const pillColor = pill ? (CAT_COLOR[value] ?? '#8E8E99') : undefined
   return (
     <div className="flex items-center justify-between gap-3 py-3">
       <span className="text-[11.5px]" style={{ color: 'var(--text-3)' }}>
@@ -356,8 +379,8 @@ function SelectField({
             onChange={(e) => onChange(e.target.value)}
             className="appearance-none rounded-full px-3 py-1.5 text-[12.5px] font-bold outline-none"
             style={
-              pill
-                ? { background: 'rgba(45,212,191,.14)', color: '#2DD4BF' }
+              pillColor
+                ? { background: `${pillColor}24`, color: pillColor }
                 : { background: 'var(--surface-2)', color: 'var(--text)' }
             }
           >
@@ -367,14 +390,6 @@ function SelectField({
               </option>
             ))}
           </select>
-          {pill && (
-            <ShoppingCart
-              size={13}
-              strokeWidth={1.8}
-              color="#2DD4BF"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-0"
-            />
-          )}
         </div>
         <Dot confidence={confidence} />
       </span>
