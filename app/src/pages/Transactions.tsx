@@ -306,6 +306,7 @@ function DesktopTransactions({
 
   useEffect(() => {
     setPage(1)
+    setSelected(new Set())
   }, [year, month0, type, category, accountId, owner, sharedOnly, search])
 
   const totalRecords = countForOwner(txns, owner)
@@ -540,7 +541,7 @@ function DesktopTransactions({
         )}
       </div>
 
-      <div className="mt-3.5 overflow-hidden rounded-[18px] border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+      <div className="mt-3.5 overflow-hidden rounded-[24px] border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
         <div
           className="flex items-center gap-3.5 px-[18px] py-3 text-[10.5px] font-bold tracking-wide uppercase"
           style={{ background: 'var(--surface-2)', color: 'var(--text-3)', borderBottom: '1px solid var(--border)' }}
@@ -613,7 +614,7 @@ function DesktopTransactions({
                       ? { background: 'var(--track)', color: 'var(--text-2)' }
                       : chip === 'B'
                         ? { background: 'linear-gradient(140deg,#B44CF6,#7C3AED)', color: '#fff' }
-                        : { background: '#F6CE45', color: '#191400' }
+                        : { background: 'linear-gradient(140deg,#F472B6,#DB2777)', color: '#fff' }
                   }
                 >
                   {chip}

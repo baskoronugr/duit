@@ -88,6 +88,12 @@ describe('matchesSearch', () => {
     expect(matchesSearch(txn({ amount: 28_500_000, type: 'income' }), '28500000')).toBe(true)
   })
 
+  it('matches cents on a 2-decimal currency, not just the whole-unit digits', () => {
+    expect(matchesSearch(txn({ amount: -12.4, currency: 'USD' }), '40')).toBe(true)
+    expect(matchesSearch(txn({ amount: -12.4, currency: 'USD' }), '1240')).toBe(true)
+    expect(matchesSearch(txn({ amount: -12.4, currency: 'USD' }), '99')).toBe(false)
+  })
+
   it('empty query matches everything', () => {
     expect(matchesSearch(txn(), '')).toBe(true)
     expect(matchesSearch(txn(), '   ')).toBe(true)

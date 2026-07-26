@@ -26,9 +26,17 @@ export interface TransactionsTableFilters {
 
 export const PAGE_SIZE = 25
 
-/** Absolute value of `n`, rounded and rendered as a plain digit string (no separators/sign). */
+/**
+ * Absolute value of `n` rendered as a plain digit string (no separators/sign/decimal point).
+ * Whole-number amounts (all 0-decimal currencies, and whole units of 2-decimal currencies)
+ * render as their integer digits unchanged. Amounts with a fractional part (e.g. cents on a
+ * 2-decimal currency like USD/SGD/CNY) keep those digits too, so a search like "40" can still
+ * match a $12.40 row.
+ */
 function digitsOf(n: number): string {
-  return Math.round(Math.abs(n)).toString()
+  const abs = Math.abs(n)
+  if (Number.isInteger(abs)) return abs.toString()
+  return abs.toFixed(2).replace('.', '')
 }
 
 /**
