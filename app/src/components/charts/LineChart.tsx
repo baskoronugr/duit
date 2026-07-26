@@ -1,13 +1,40 @@
 import { EmptyChartState } from './common'
 
 export interface LinePoint {
+  /**
+   * Stable, unique, sortable key — e.g. 'YYYY-MM' for a monthly series. Determines axis position
+   * and de-duplication. Must be unique per period: two points sharing an `x` collapse into one
+   * axis slot (this is what previously broke when callers passed a short month name like 'Jul'
+   * as `x` — 'Jul 2025' and 'Jul 2026' collided once a series spanned >12 months).
+   */
   x: string
   y: number
+  /** Short display label for the axis tick, e.g. 'Jul'. Purely cosmetic — defaults to `x` when omitted. */
+  label?: string
 }
 
 export interface LineSeries {
   points: LinePoint[]
   color: string
+}
+
+/** Unique x-axis keys across all series, sorted ascending. Exported so the de-dup/sort contract is unit-testable without rendering SVG. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function axisKeys(series: LineSeries[]): string[] {
+  const allPoints = series.flatMap((s) => s.points)
+  return Array.from(new Set(allPoints.map((p) => p.x))).sort()
+}
+
+/** Maps each unique x key to its display label (first point with that key wins; falls back to the key itself). */
+// eslint-disable-next-line react-refresh/only-export-components
+export function axisLabels(series: LineSeries[]): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const s of series) {
+    for (const p of s.points) {
+      if (!map.has(p.x)) map.set(p.x, p.label ?? p.x)
+    }
+  }
+  return map
 }
 
 /**
@@ -25,7 +52,8 @@ export function LineChart({ series, height = 160 }: { series: LineSeries[]; heig
   const labelH = 18
   const chartH = height - labelH - padTop
 
-  const labels = Array.from(new Set(allPoints.map((p) => p.x))).sort()
+  const labels = axisKeys(series)
+  const labelText = axisLabels(series)
   const xFor = (x: string) => {
     if (labels.length <= 1) return width / 2
     const idx = labels.indexOf(x)
@@ -71,7 +99,7 @@ export function LineChart({ series, height = 160 }: { series: LineSeries[]; heig
         })}
         {labels.map((l) => (
           <text key={l} x={xFor(l)} y={height - 4} textAnchor="middle" fontSize="9" fill="var(--text-3)">
-            {l}
+            {labelText.get(l) ?? l}
           </text>
         ))}
       </svg>

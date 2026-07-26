@@ -431,8 +431,14 @@ export function Analysis() {
               <LineChart
                 height={160}
                 series={[
-                  { points: nwTrend.map((t) => ({ x: shortMonthLabel(t.month), y: t.netWorthIdr })), color: BAS_COLOR },
-                  { points: nwTrend.map((t) => ({ x: shortMonthLabel(t.month), y: t.portfolioIdr })), color: INCOME_COLOR },
+                  {
+                    points: nwTrend.map((t) => ({ x: t.month, label: shortMonthLabel(t.month), y: t.netWorthIdr })),
+                    color: BAS_COLOR,
+                  },
+                  {
+                    points: nwTrend.map((t) => ({ x: t.month, label: shortMonthLabel(t.month), y: t.portfolioIdr })),
+                    color: INCOME_COLOR,
+                  },
                 ]}
               />
             </div>
