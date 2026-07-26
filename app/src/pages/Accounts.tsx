@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Plus, ChevronDown, ChevronRight, CreditCard as CardIcon } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, ChevronDown, CreditCard as CardIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { OwnerFilter, type Owner } from '../components/OwnerFilter'
 import { ProgressBar } from '../components/ProgressBar'
 import { formatAmount } from '../data/currency'
 import type { Account, Transaction } from '../data/mockData'
 import { useCollection } from '../data/useCollection'
-import { accountBalance } from '../data/aggregates'
+import { accountBalance, moneyMap, liveInputs, type MoneyMapEntry, type MoneyMapPocket } from '../data/aggregates'
 import { usePrices } from '../data/PricesContext'
 
 /** Same date-only formatting as the Dashboard/Analysis FX labels — falls back when prices haven't synced yet. */
@@ -15,24 +16,46 @@ function formatFxDate(fetchedAt: number | null): string {
   return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** Same type -> label/colour mapping as Settings' "Your accounts" list, for consistency across the two screens. */
+const TYPE_LABEL: Record<Account['type'], string> = {
+  bank: 'bank',
+  pocket: 'pocket',
+  emoney: 'e-money',
+  cash: 'cash',
+  credit_card: 'credit card',
+}
+const TYPE_COLOR: Record<Account['type'], string> = {
+  bank: '#60A5FA',
+  pocket: '#F6CE45',
+  emoney: '#34D399',
+  cash: 'var(--text-2)',
+  credit_card: '#F87171',
+}
+
 const stackCards = [
   { name: 'Jenius', masked: '**** 8843', tag: 'USD', bg: '#26262D', ink: '#C9C9D1', top: 0, z: 1 },
   { name: 'Bank Jago', masked: '**** 5087', tag: null, bg: '#F6CE45', ink: '#191400', top: 34, z: 2 },
 ]
 
 export function Accounts() {
+  const navigate = useNavigate()
   const [owner, setOwner] = useState<Owner>('All')
   const [fanned, setFanned] = useState(false)
   const { items: accounts } = useCollection<Account>('account')
   const { items: txns } = useCollection<Transaction>('transaction')
   const { meta } = usePrices()
+  const { fx } = liveInputs()
   const fxDateLabel = formatFxDate(meta.fetchedAt)
   const bca = accounts.find((a) => a.id === 'bca-utama')
-  const bcaEmergency = accounts.find((a) => a.id === 'bca-emergency')
   const card = accounts.find((a) => a.type === 'credit_card')
   const bcaBalance = bca ? accountBalance(bca, txns) : 0
-  const bcaEmergencyBalance = bcaEmergency ? accountBalance(bcaEmergency, txns) : 0
   const cardBalance = card ? accountBalance(card, txns) : 0
+
+  // Owner-filtered accounts, full (unfiltered) txns for balance derivation — same pattern as the
+  // Dashboard: an account's ledger includes every transaction that touched it regardless of who
+  // is filtered, only *which accounts* appear is owner-scoped.
+  const ownedAccounts = owner === 'All' ? accounts : accounts.filter((a) => a.owner === owner)
+  const map = moneyMap(ownedAccounts, txns, fx)
 
   return (
     <Screen>
@@ -52,7 +75,7 @@ export function Accounts() {
         <div className="text-xs" style={{ color: 'var(--text-3)' }}>
           Total money
         </div>
-        <div className="mt-1 text-[28px] font-extrabold tracking-[-0.5px] tnum">≈ {formatAmount(154_520_000, 'IDR')}</div>
+        <div className="mt-1 text-[28px] font-extrabold tracking-[-0.5px] tnum">≈ {formatAmount(map.totalIdr, 'IDR')}</div>
         <div className="mt-0.5 text-[11px] tnum" style={{ color: 'var(--text-3)' }}>
           IDR + USD consolidated · FX {fxDateLabel}
         </div>
@@ -131,24 +154,25 @@ export function Accounts() {
       </div>
 
       {/* Money map */}
-      <Surface className="mt-[18px] !px-[18px] !py-1.5">
-        <MoneyMapRow initial="B" color="var(--accent-link)" bg="rgba(180,76,246,.16)" name="BCA" sub="2 pockets" amount={formatAmount(bcaBalance, 'IDR')} expandable />
-        <PocketRow name="Utama" sub="daily spending" amount={formatAmount(bcaBalance - bcaEmergencyBalance, 'IDR')} />
-        <PocketRow name="Darurat" sub="locked pocket" amount={formatAmount(bcaEmergencyBalance, 'IDR')} last />
-        <MoneyMapRow initial="J" color="#F6CE45" bg="rgba(246,206,69,.14)" name="Bank Jago" sub="Tere" amount="Rp 21.750.000" expandable chevron="right" />
-        <MoneyMapRow
-          initial="Jn"
-          color="#60A5FA"
-          bg="rgba(96,165,250,.14)"
-          name="Jenius"
-          tag="USD"
-          sub="Bas"
-          amount="$2.850,00"
-          subAmount="≈ Rp 46.312.500"
-        />
-        <MoneyMapRow initial="G" color="#34D399" bg="rgba(52,211,153,.14)" name="GoPay" sub="e-money · shared" amount="Rp 745.000" />
-        <MoneyMapRow initial="C" color="var(--text-2)" bg="var(--track)" name="Cash" sub="wallet drawer" amount="Rp 1.200.000" last />
-      </Surface>
+      {map.entries.length === 0 ? (
+        <Surface className="mt-[18px] flex flex-col items-center gap-1 !py-8 text-center">
+          <div className="text-[13px] font-semibold">No accounts to show</div>
+          <div className="text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+            {owner === 'All' ? 'Add an account to see it here.' : `${owner} has no accounts for this filter.`}
+          </div>
+        </Surface>
+      ) : (
+        <Surface className="mt-[18px] !px-[18px] !py-1.5">
+          {map.entries.map((entry, i) => (
+            <MoneyMapEntryRows
+              key={entry.account.id}
+              entry={entry}
+              last={i === map.entries.length - 1}
+              onNavigate={navigate}
+            />
+          ))}
+        </Surface>
+      )}
 
       {/* Credit card */}
       {card && (
@@ -206,10 +230,54 @@ export function Accounts() {
         </>
       )}
 
-      <div className="mt-3.5 text-center text-[11px]" style={{ color: 'var(--text-3)' }}>
-        2 archived accounts hidden · <span style={{ color: 'var(--accent-link)' }}>show</span>
-      </div>
     </Screen>
+  )
+}
+
+/** Renders one money-map entry (a top-level liquid account) plus its nested pocket rows. */
+function MoneyMapEntryRows({
+  entry,
+  last,
+  onNavigate,
+}: {
+  entry: MoneyMapEntry
+  last: boolean
+  onNavigate: (path: string) => void
+}) {
+  const { account, pockets } = entry
+  const color = TYPE_COLOR[account.type]
+  const bg = account.type === 'cash' ? 'var(--track)' : `${color}26`
+  const sub =
+    pockets.length > 0
+      ? `${pockets.length} pocket${pockets.length === 1 ? '' : 's'}`
+      : `${account.owner} · ${TYPE_LABEL[account.type]}`
+
+  return (
+    <>
+      <MoneyMapRow
+        initial={account.name.charAt(0).toUpperCase()}
+        color={color}
+        bg={bg}
+        name={account.name}
+        tag={account.currency !== 'IDR' ? account.currency : undefined}
+        sub={sub}
+        amount={formatAmount(entry.balance, account.currency)}
+        subAmount={account.currency !== 'IDR' ? `≈ ${formatAmount(entry.balanceIdr, 'IDR')}` : undefined}
+        negative={entry.balance < 0}
+        expandable={pockets.length > 0}
+        last={last && pockets.length === 0}
+        onClick={() => onNavigate(`/accounts/${account.id}/edit`)}
+      />
+      {pockets.map((pocket, i) => (
+        <PocketRow
+          key={pocket.account.id}
+          pocket={pocket}
+          parentOwner={account.owner}
+          last={last && i === pockets.length - 1}
+          onClick={() => onNavigate(`/accounts/${pocket.account.id}/edit`)}
+        />
+      ))}
+    </>
   )
 }
 
@@ -222,9 +290,10 @@ function MoneyMapRow({
   tag,
   amount,
   subAmount,
+  negative,
   expandable,
   last,
-  chevron = 'down',
+  onClick,
 }: {
   initial: string
   color: string
@@ -234,13 +303,15 @@ function MoneyMapRow({
   tag?: string
   amount: string
   subAmount?: string
+  negative?: boolean
   expandable?: boolean
   last?: boolean
-  chevron?: 'down' | 'right'
+  onClick: () => void
 }) {
   return (
     <div
-      className="flex items-center gap-3 py-3"
+      onClick={onClick}
+      className="flex cursor-pointer items-center gap-3 py-3"
       style={!last ? { borderBottom: '1px solid var(--border)' } : undefined}
     >
       <div
@@ -266,35 +337,69 @@ function MoneyMapRow({
         </div>
       </div>
       <div className={subAmount ? 'text-right' : ''}>
-        <div className="text-[13.5px] font-bold tnum">{amount}</div>
+        <div className="text-[13.5px] font-bold tnum" style={negative ? { color: 'var(--text-neg)' } : undefined}>
+          {amount}
+        </div>
         {subAmount && (
           <div className="text-[10px] tnum" style={{ color: 'var(--text-3)' }}>
             {subAmount}
           </div>
         )}
       </div>
-      {expandable && (chevron === 'down' ? <ChevronDown size={16} color="var(--text-3)" /> : <ChevronRight size={16} color="var(--text-3)" />)}
+      {expandable && <ChevronDown size={16} color="var(--text-3)" />}
     </div>
   )
 }
 
-function PocketRow({ name, sub, amount, last }: { name: string; sub: string; amount: string; last?: boolean }) {
+function PocketRow({
+  pocket,
+  parentOwner,
+  last,
+  onClick,
+}: {
+  pocket: MoneyMapPocket
+  parentOwner: Account['owner']
+  last?: boolean
+  onClick: () => void
+}) {
+  const { account, balance, balanceIdr } = pocket
+  const sub =
+    account.owner === parentOwner ? TYPE_LABEL[account.type] : `${account.owner} · ${TYPE_LABEL[account.type]}`
   return (
     <div
-      className="flex items-center gap-3 py-2.5 pl-[22px]"
+      onClick={onClick}
+      className="flex cursor-pointer items-center gap-3 py-2.5 pl-[22px]"
       style={!last ? { borderBottom: '1px solid var(--border)' } : undefined}
     >
       <div className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: '#3A3A44' }} />
       <div className="flex-1">
         <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-2)' }}>
-          {name}
+          {account.name}
+          {account.currency !== 'IDR' && (
+            <span
+              className="ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold"
+              style={{ background: 'var(--track)', color: 'var(--text-3)' }}
+            >
+              {account.currency}
+            </span>
+          )}
         </div>
         <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
           {sub}
         </div>
       </div>
-      <div className="text-[12.5px] font-semibold tnum" style={{ color: 'var(--text-2)' }}>
-        {amount}
+      <div className={account.currency !== 'IDR' ? 'text-right' : ''}>
+        <div
+          className="text-[12.5px] font-semibold tnum"
+          style={{ color: balance < 0 ? 'var(--text-neg)' : 'var(--text-2)' }}
+        >
+          {formatAmount(balance, account.currency)}
+        </div>
+        {account.currency !== 'IDR' && (
+          <div className="text-[10px] tnum" style={{ color: 'var(--text-3)' }}>
+            ≈ {formatAmount(balanceIdr, 'IDR')}
+          </div>
+        )}
       </div>
     </div>
   )

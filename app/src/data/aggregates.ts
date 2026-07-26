@@ -48,6 +48,64 @@ export function debtIdr(accounts: Account[], txns: Transaction[], fx: FxToIdr): 
   return total
 }
 
+export interface MoneyMapPocket {
+  account: Account
+  /** Balance in the pocket's own currency. */
+  balance: number
+  balanceIdr: number
+}
+
+export interface MoneyMapEntry {
+  account: Account
+  /** Balance in the account's own currency. */
+  balance: number
+  balanceIdr: number
+  pockets: MoneyMapPocket[]
+}
+
+export interface MoneyMap {
+  entries: MoneyMapEntry[]
+  /** Same figure as `cashOnHandIdr(accounts, txns, fx)` — the Dashboard's cash-on-hand number. */
+  totalIdr: number
+}
+
+/**
+ * Groups the liquid accounts (bank/pocket/emoney/cash — see `LIQUID_TYPES`) for the Accounts
+ * page's money map. Each top-level account carries the child pockets whose `parentId` points at
+ * it, nested underneath. A pocket whose parent isn't present in `accounts` (e.g. it belongs to
+ * the other owner and got filtered out) surfaces as its own top-level entry instead of being
+ * silently dropped. Credit cards are excluded (shown in their own panel).
+ *
+ * `totalIdr` is computed via `cashOnHandIdr`, so the money map's total can never drift from the
+ * figure the Dashboard shows for the same accounts/txns/fx.
+ */
+export function moneyMap(accounts: Account[], txns: Transaction[], fx: FxToIdr): MoneyMap {
+  const liquid = accounts.filter((a) => LIQUID_TYPES.includes(a.type))
+  const liquidIds = new Set(liquid.map((a) => a.id))
+  const pocketsByParent = new Map<string, Account[]>()
+  for (const a of liquid) {
+    if (a.parentId && liquidIds.has(a.parentId)) {
+      const list = pocketsByParent.get(a.parentId) ?? []
+      list.push(a)
+      pocketsByParent.set(a.parentId, list)
+    }
+  }
+  const topLevel = liquid.filter((a) => !a.parentId || !liquidIds.has(a.parentId))
+  const entries: MoneyMapEntry[] = topLevel.map((account) => {
+    const balance = accountBalance(account, txns)
+    return {
+      account,
+      balance,
+      balanceIdr: toIdr(balance, account.currency, fx),
+      pockets: (pocketsByParent.get(account.id) ?? []).map((p) => {
+        const pBalance = accountBalance(p, txns)
+        return { account: p, balance: pBalance, balanceIdr: toIdr(pBalance, p.currency, fx) }
+      }),
+    }
+  })
+  return { entries, totalIdr: cashOnHandIdr(accounts, txns, fx) }
+}
+
 export interface HoldingValue {
   holding: Holding
   valueIdr: number

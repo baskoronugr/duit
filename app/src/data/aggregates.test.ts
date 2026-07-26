@@ -4,6 +4,7 @@ import {
   accountBalance,
   cashOnHandIdr,
   debtIdr,
+  moneyMap,
   holdingValue,
   portfolioTotals,
   netWorthIdr,
@@ -106,6 +107,58 @@ describe('cashOnHandIdr', () => {
 
   it('returns 0 for an empty account list', () => {
     expect(cashOnHandIdr([], [], fx)).toBe(0)
+  })
+})
+
+describe('moneyMap', () => {
+  it("totalIdr always equals cashOnHandIdr — the Accounts page total can never disagree with the Dashboard's cash figure", () => {
+    const accounts: Account[] = [
+      account({ id: 'bca-utama', type: 'bank', currency: 'IDR', openingBalance: 13_867_500 }),
+      account({ id: 'bca-emergency', type: 'pocket', currency: 'IDR', openingBalance: 38_500_000, parentId: 'bca-utama' }),
+      account({ id: 'usd-savings', type: 'bank', currency: 'USD', openingBalance: 100 }),
+      account({ id: 'bca-visa', type: 'credit_card', currency: 'IDR', openingBalance: -1_000_000 }),
+    ]
+    const txns: Transaction[] = [txn({ accountId: 'bca-utama', type: 'income', amount: 500_000 })]
+    expect(moneyMap(accounts, txns, fx).totalIdr).toBe(cashOnHandIdr(accounts, txns, fx))
+  })
+
+  it('nests a pocket under its parent account and excludes credit cards from entries', () => {
+    const accounts: Account[] = [
+      account({ id: 'bca-utama', type: 'bank', currency: 'IDR', openingBalance: 10_000_000 }),
+      account({ id: 'bca-emergency', type: 'pocket', currency: 'IDR', openingBalance: 5_000_000, parentId: 'bca-utama' }),
+      account({ id: 'bca-visa', type: 'credit_card', currency: 'IDR', openingBalance: -1_000_000 }),
+    ]
+    const { entries } = moneyMap(accounts, [], fx)
+    expect(entries).toHaveLength(1)
+    expect(entries[0].account.id).toBe('bca-utama')
+    expect(entries[0].balance).toBe(10_000_000)
+    expect(entries[0].pockets).toHaveLength(1)
+    expect(entries[0].pockets[0].account.id).toBe('bca-emergency')
+    expect(entries[0].pockets[0].balance).toBe(5_000_000)
+  })
+
+  it('a pocket whose parent got filtered out (e.g. by owner) surfaces as its own top-level entry', () => {
+    // bca-utama (the parent) is deliberately absent from this list.
+    const accounts: Account[] = [
+      account({ id: 'bca-emergency', type: 'pocket', currency: 'IDR', openingBalance: 5_000_000, parentId: 'bca-utama' }),
+    ]
+    const { entries } = moneyMap(accounts, [], fx)
+    expect(entries).toHaveLength(1)
+    expect(entries[0].account.id).toBe('bca-emergency')
+    expect(entries[0].pockets).toHaveLength(0)
+  })
+
+  it('converts a non-IDR account balance to IDR for balanceIdr', () => {
+    const accounts: Account[] = [account({ id: 'usd-savings', type: 'bank', currency: 'USD', openingBalance: 100 })]
+    const { entries } = moneyMap(accounts, [], fx)
+    expect(entries[0].balance).toBe(100)
+    expect(entries[0].balanceIdr).toBe(100 * 16_000)
+  })
+
+  it('returns no entries and a 0 total for an empty account list', () => {
+    const result = moneyMap([], [], fx)
+    expect(result.entries).toEqual([])
+    expect(result.totalIdr).toBe(0)
   })
 })
 
