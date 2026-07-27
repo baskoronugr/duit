@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowDown } from 'lucide-react'
 import { AddShell, FieldLabel, SaveButton } from '../../components/AddShell'
 import { parseShorthandAmount, formatAmount } from '../../data/currency'
@@ -22,8 +22,12 @@ export function AddTransfer() {
   const navigate = useNavigate()
   const { active } = useProfile()
   const { items: accounts } = useCollection<Account>('account')
+  // Deep link from Accounts' "Pay bill" — a card payment is just a transfer into the card
+  // account, so we preset the "to" side and pick a same-currency "from" account for it.
+  const [searchParams] = useSearchParams()
+  const presetToId = searchParams.get('to') ?? ''
   const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [to, setTo] = useState(presetToId)
   const [amount, setAmount] = useState('3m')
   const parsed = parseShorthandAmount(amount)
 
@@ -31,9 +35,13 @@ export function AddTransfer() {
   const toOptions = transferToOptions(accounts, fromAccount)
 
   useEffect(() => {
-    if (accounts.length === 0) return
-    if (!from || !accounts.some((a) => a.id === from)) setFrom(accounts[0].id)
-  }, [accounts, from])
+    if (accounts.length === 0 || from) return
+    const presetTarget = presetToId ? accounts.find((a) => a.id === presetToId) : undefined
+    const matchForPreset = presetTarget
+      ? accounts.find((a) => a.currency === presetTarget.currency && a.id !== presetTarget.id)
+      : undefined
+    setFrom((matchForPreset ?? accounts[0]).id)
+  }, [accounts, from, presetToId])
 
   useEffect(() => {
     if (!fromAccount) return

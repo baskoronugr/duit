@@ -6,9 +6,10 @@ import { OwnerFilter, type Owner } from '../components/OwnerFilter'
 import { ProgressBar } from '../components/ProgressBar'
 import { AddAccountForm } from '../components/AddAccountForm'
 import { formatAmount } from '../data/currency'
-import type { Account, Transaction } from '../data/mockData'
+import { members, type Account, type Transaction } from '../data/mockData'
 import { useCollection } from '../data/useCollection'
 import { accountBalance, moneyMap, liveInputs, creditCardUsage, type MoneyMapEntry, type MoneyMapPocket } from '../data/aggregates'
+import { toIdr } from '../data/derive'
 import { usePrices } from '../data/PricesContext'
 import { parseDueDay } from '../data/recurring'
 
@@ -62,26 +63,38 @@ export function Accounts() {
   const { meta } = usePrices()
   const { fx } = liveInputs()
   const fxDateLabel = formatFxDate(meta.fetchedAt)
-  const bca = accounts.find((a) => a.id === 'bca-utama')
-  const card = accounts.find((a) => a.type === 'credit_card')
-  const bcaBalance = bca ? accountBalance(bca, txns) : 0
+
+  // Owner-filtered accounts, full (unfiltered) txns for balance derivation — same pattern as the
+  // Dashboard: an account's ledger includes every transaction that touched it regardless of who
+  // is filtered, only *which accounts* appear is owner-scoped. The hero card and credit-card
+  // panel below must respect this same filter (I10) — they used to read from the unfiltered
+  // `accounts` list, so switching the filter to Tere still showed Bas's card.
+  const ownedAccounts = owner === 'All' ? accounts : accounts.filter((a) => a.owner === owner)
+  const map = moneyMap(ownedAccounts, txns, fx)
+
+  // Hero card: the owner-filtered bank account with the largest IDR-equivalent balance. Real
+  // data, no hardcoded seed id — `undefined` when the current filter has no bank account at all,
+  // handled below with an empty state instead of a fake Rp 0 card.
+  const bankCandidates = ownedAccounts.filter((a) => a.type === 'bank')
+  const hero = bankCandidates.reduce<Account | undefined>((best, a) => {
+    if (!best) return a
+    return toIdr(accountBalance(a, txns), a.currency, fx) > toIdr(accountBalance(best, txns), best.currency, fx) ? a : best
+  }, undefined)
+  const card = ownedAccounts.find((a) => a.type === 'credit_card')
+  const heroBalance = hero ? accountBalance(hero, txns) : 0
+  const heroBalanceIdr = hero ? toIdr(heroBalance, hero.currency, fx) : 0
   const cardBalance = card ? accountBalance(card, txns) : 0
   const cardDueDays = card ? daysUntilDue(card.dueDate, new Date()) : null
 
   // Other bank/credit-card accounts (besides the ones already shown in the hero card and the
-  // dedicated credit-card panel below) — fanned out behind the hero card. Real accounts only.
-  const stackAccounts = accounts.filter(
-    (a) => (a.type === 'bank' || a.type === 'credit_card') && a.id !== bca?.id && a.id !== card?.id,
+  // dedicated credit-card panel below) — fanned out behind the hero card. Real, owner-filtered
+  // accounts only.
+  const stackAccounts = ownedAccounts.filter(
+    (a) => (a.type === 'bank' || a.type === 'credit_card') && a.id !== hero?.id && a.id !== card?.id,
   )
   const stackCount = stackAccounts.length
   const heroTop = fanned ? stackCount * 100 : stackCount * 35
   const stackHeight = fanned ? stackCount * 100 + 220 : heroTop + 180
-
-  // Owner-filtered accounts, full (unfiltered) txns for balance derivation — same pattern as the
-  // Dashboard: an account's ledger includes every transaction that touched it regardless of who
-  // is filtered, only *which accounts* appear is owner-scoped.
-  const ownedAccounts = owner === 'All' ? accounts : accounts.filter((a) => a.owner === owner)
-  const map = moneyMap(ownedAccounts, txns, fx)
 
   return (
     <Screen>
@@ -121,55 +134,64 @@ export function Accounts() {
       </div>
 
       {/* Card stack */}
-      {stackCount > 0 ? (
-        <>
-          <button
-            onClick={() => setFanned((f) => !f)}
-            className="relative mt-[18px] block w-full text-left"
-            style={{ height: stackHeight }}
-          >
-            {stackAccounts.map((a, i) => {
-              const color = TYPE_COLOR[a.type]
-              return (
-                <div
-                  key={a.id}
-                  className="absolute rounded-[24px] px-[18px] py-3.5 text-[12.5px] font-bold text-white transition-all duration-300"
-                  style={{
-                    left: fanned ? 12 : i === 0 ? 24 : 12,
-                    right: fanned ? 12 : i === 0 ? 24 : 12,
-                    top: fanned ? i * 100 : i * 34,
-                    height: 180,
-                    background: color,
-                    zIndex: i + 1,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span>{a.name}</span>
-                  <span className="tnum tracking-[1.5px]">
-                    {a.masked}
-                    {a.currency !== 'IDR' && (
-                      <span
-                        className="ml-1.5 rounded px-1 py-0.5 text-[9px] tracking-normal"
-                        style={{ background: 'rgba(255,255,255,.1)' }}
-                      >
-                        {a.currency}
-                      </span>
-                    )}
-                  </span>
-                </div>
-              )
-            })}
-            <BcaHeroCard balance={bcaBalance} top={heroTop} zIndex={stackCount + 1} animated />
-          </button>
-          <div className="mt-2.5 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-            tap the stack to fan · swipe to switch card
+      {hero ? (
+        stackCount > 0 ? (
+          <>
+            <button
+              onClick={() => setFanned((f) => !f)}
+              className="relative mt-[18px] block w-full text-left"
+              style={{ height: stackHeight }}
+            >
+              {stackAccounts.map((a, i) => {
+                const color = TYPE_COLOR[a.type]
+                return (
+                  <div
+                    key={a.id}
+                    className="absolute rounded-[24px] px-[18px] py-3.5 text-[12.5px] font-bold text-white transition-all duration-300"
+                    style={{
+                      left: fanned ? 12 : i === 0 ? 24 : 12,
+                      right: fanned ? 12 : i === 0 ? 24 : 12,
+                      top: fanned ? i * 100 : i * 34,
+                      height: 180,
+                      background: color,
+                      zIndex: i + 1,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span>{a.name}</span>
+                    <span className="tnum tracking-[1.5px]">
+                      {a.masked}
+                      {a.currency !== 'IDR' && (
+                        <span
+                          className="ml-1.5 rounded px-1 py-0.5 text-[9px] tracking-normal"
+                          style={{ background: 'rgba(255,255,255,.1)' }}
+                        >
+                          {a.currency}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )
+              })}
+              <HeroCard account={hero} balance={heroBalance} balanceIdr={heroBalanceIdr} top={heroTop} zIndex={stackCount + 1} animated />
+            </button>
+            <div className="mt-2.5 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+              tap the stack to fan
+            </div>
+          </>
+        ) : (
+          <div className="relative mt-[18px]" style={{ height: 180 }}>
+            <HeroCard account={hero} balance={heroBalance} balanceIdr={heroBalanceIdr} top={0} />
           </div>
-        </>
+        )
       ) : (
-        <div className="relative mt-[18px]" style={{ height: 180 }}>
-          <BcaHeroCard balance={bcaBalance} top={0} />
-        </div>
+        <Surface className="mt-[18px] flex flex-col items-center gap-1 !py-8 text-center">
+          <div className="text-[13px] font-semibold">No bank account to feature</div>
+          <div className="text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+            {owner === 'All' ? 'Add a bank account to see it here.' : `${owner} has no bank account for this filter.`}
+          </div>
+        </Surface>
       )}
 
       {/* Money map */}
@@ -257,7 +279,11 @@ export function Accounts() {
                 due {card.dueDate}
                 {cardDueDays !== null ? ` · ${cardDueDays} day${cardDueDays === 1 ? '' : 's'}` : ''}
               </div>
-              <button className="rounded-full px-3.5 py-2 text-[11.5px] font-bold" style={{ background: 'var(--nav-pill)', color: 'var(--nav-pill-ink)' }}>
+              <button
+                onClick={() => navigate(`/add/transfer?to=${card.id}`)}
+                className="rounded-full px-3.5 py-2 text-[11.5px] font-bold"
+                style={{ background: 'var(--nav-pill)', color: 'var(--nav-pill-ink)' }}
+              >
                 Pay bill
               </button>
             </div>
@@ -269,20 +295,26 @@ export function Accounts() {
   )
 }
 
-/** The BCA hero card at the top of the stack — real data derived from `accountBalance`. Shared
- *  between the "has other accounts to fan" and "nothing else to stack" render paths so the
- *  markup exists in exactly one place. */
-function BcaHeroCard({
+/** The hero card at the top of the stack — a real account, chosen dynamically by `hero` above
+ *  rather than a hardcoded seed id, with real display strings (name/masked/currency/owner).
+ *  Shared between the "has other accounts to fan" and "nothing else to stack" render paths so
+ *  the markup exists in exactly one place. */
+function HeroCard({
+  account,
   balance,
+  balanceIdr,
   top,
   zIndex,
   animated,
 }: {
+  account: Account
   balance: number
+  balanceIdr: number
   top: number
   zIndex?: number
   animated?: boolean
 }) {
+  const owner = members[account.owner === 'Tere' ? 'wife' : 'me']
   return (
     <div
       className={`absolute rounded-[24px] p-5 shadow-[0_18px_44px_rgba(124,58,237,0.4)] ${animated ? 'transition-all duration-300' : ''}`}
@@ -296,19 +328,26 @@ function BcaHeroCard({
         containerType: 'inline-size',
       }}
     >
-      <div className="flex items-center justify-between">
-        <div className="text-sm font-bold text-white">BCA</div>
-        <div className="text-[13px] font-semibold tracking-[2px] tnum text-white/90">**** 4482</div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="truncate text-sm font-bold text-white">{account.name}</div>
+        {account.masked && (
+          <div className="shrink-0 text-[13px] font-semibold tracking-[2px] tnum text-white/90">{account.masked}</div>
+        )}
       </div>
       <div className="mt-5.5 text-[11.5px] text-white/75">Balance</div>
       <div className="mt-0.5 truncate font-extrabold tnum text-white" style={{ fontSize: 'clamp(18px, 12px + 4.5cqw, 28px)' }}>
-        {formatAmount(balance, 'IDR')}
+        {formatAmount(balance, account.currency)}
       </div>
+      {account.currency !== 'IDR' && (
+        <div className="mt-0.5 text-[11px] tnum text-white/70">≈ {formatAmount(balanceIdr, 'IDR')}</div>
+      )}
       <div className="mt-3.5 flex items-center justify-between">
-        <div className="text-[11.5px] text-white/80">Bas · shared use</div>
-        <div className="flex">
-          <div className="h-6 w-6 rounded-full bg-white/90" />
-          <div className="-ml-2.5 h-6 w-6 rounded-full bg-black/45" />
+        <div className="text-[11.5px] text-white/80">{account.owner}</div>
+        <div
+          className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+          style={{ background: owner.color }}
+        >
+          {owner.initial}
         </div>
       </div>
     </div>
