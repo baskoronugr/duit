@@ -1,17 +1,44 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { Screen } from '../components/Screen'
 import { useCollection } from '../data/useCollection'
 import { useProfile } from '../theme/ProfileContext'
+import { putGoal } from '../data/db'
 import { suggestRebalance } from '../data/reprioritize'
 import type { Goal } from '../data/mockData'
 
 export function Reprioritize() {
+  const navigate = useNavigate()
   const { items: goals } = useCollection<Goal>('goal')
   const { active } = useProfile()
   const other = active === 'Bas' ? 'Tere' : 'Bas'
-  const suggestion = suggestRebalance(goals)
+  // 'idle' shows a live suggestion (if any); 'dismissed'/'applied' hide it for this visit so
+  // Dismiss/Apply don't just re-show the same card the instant the collection reloads.
+  const [resolution, setResolution] = useState<'idle' | 'dismissed' | 'applied'>('idle')
+  const [appliedNote, setAppliedNote] = useState('')
+  const suggestion = resolution === 'idle' ? suggestRebalance(goals) : null
 
   const totalWeight = goals.reduce((sum, g) => sum + g.weight, 0)
+
+  async function handleApply() {
+    if (!suggestion) return
+    await putGoal({ ...suggestion.behindGoal, weight: suggestion.behindNewWeight })
+    await putGoal({ ...suggestion.sourceGoal, weight: suggestion.sourceNewWeight })
+    setAppliedNote(
+      `${suggestion.behindGoal.name} moved to ${suggestion.behindNewWeight}% · ${suggestion.sourceGoal.name} eased to ${suggestion.sourceNewWeight}%.`,
+    )
+    setResolution('applied')
+  }
+
+  function handleDismiss() {
+    setResolution('dismissed')
+  }
+
+  function handleAdjust() {
+    if (!suggestion) return
+    navigate(`/goals/${suggestion.behindGoal.id}/edit`)
+  }
 
   return (
     <Screen>
@@ -19,7 +46,23 @@ export function Reprioritize() {
         appears on Dashboard &amp; Goals when Duit suggests a rebalance
       </div>
 
-      {!suggestion ? (
+      {resolution === 'applied' ? (
+        <div
+          className="rounded-[24px] border p-6 text-center"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <div
+            className="mx-auto flex h-10 w-10 items-center justify-center rounded-full"
+            style={{ background: 'rgba(52,211,153,.14)', color: 'var(--text-pos)' }}
+          >
+            <Sparkles size={17} strokeWidth={2} />
+          </div>
+          <div className="mt-3 text-[13.5px] font-extrabold">Rebalance applied</div>
+          <div className="mt-1 text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+            {appliedNote}
+          </div>
+        </div>
+      ) : !suggestion ? (
         <div
           className="rounded-[24px] border p-6 text-center"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -32,9 +75,11 @@ export function Reprioritize() {
           </div>
           <div className="mt-3 text-[13.5px] font-extrabold">No rebalance suggestion right now</div>
           <div className="mt-1 text-[11.5px]" style={{ color: 'var(--text-3)' }}>
-            {goals.length === 0
-              ? 'Add a goal to start tracking pace against it.'
-              : 'Every goal is on track — nothing needs shifting.'}
+            {resolution === 'dismissed'
+              ? 'Dismissed for now — check back later.'
+              : goals.length === 0
+                ? 'Add a goal to start tracking pace against it.'
+                : 'Every goal is on track — nothing needs shifting.'}
           </div>
         </div>
       ) : (
@@ -113,18 +158,21 @@ export function Reprioritize() {
 
           <div className="mt-3.5 flex gap-2">
             <button
+              onClick={handleDismiss}
               className="flex-1 rounded-full border text-[12.5px] font-bold"
               style={{ height: 48, background: 'var(--surface-2)', borderColor: 'var(--border-strong)', color: 'var(--text-2)' }}
             >
               Dismiss
             </button>
             <button
+              onClick={handleAdjust}
               className="flex-1 rounded-full border text-[12.5px] font-bold"
               style={{ height: 48, background: 'var(--surface-2)', borderColor: 'var(--border-strong)', color: 'var(--text-2)' }}
             >
               Adjust
             </button>
             <button
+              onClick={() => void handleApply()}
               className="flex-[1.2] rounded-full text-[12.5px] font-bold text-white"
               style={{ height: 48, background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
             >
