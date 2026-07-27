@@ -219,10 +219,20 @@ function shortDate(iso: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
+/** Human label for the cadences actually present among a set of subscriptions, e.g. "quarterly",
+ *  "annual", "quarterly & annual" — never a hardcoded cadence that might not match what's hidden. */
+function cadenceLabel(subs: Subscription[]): string {
+  const cadences = [...new Set(subs.map((s) => s.cadence))]
+  const order: Record<Subscription['cadence'], number> = { monthly: 0, quarterly: 1, annual: 2 }
+  cadences.sort((a, b) => order[a] - order[b])
+  return cadences.join(' & ')
+}
+
 function SubscriptionsByCadenceCard({ sortedSubs, fx }: { sortedSubs: Subscription[]; fx: SharedProps['fx'] }) {
   const [expanded, setExpanded] = useState(false)
   const visible = expanded ? sortedSubs : sortedSubs.slice(0, 4)
-  const hiddenCount = sortedSubs.length - visible.length
+  const hidden = sortedSubs.slice(visible.length)
+  const hiddenCount = hidden.length
 
   return (
     <Surface>
@@ -273,7 +283,7 @@ function SubscriptionsByCadenceCard({ sortedSubs, fx }: { sortedSubs: Subscripti
           className="mt-2.5 text-[10.5px] font-semibold"
           style={{ color: 'var(--accent-link)' }}
         >
-          {hiddenCount} more · annual & quarterly
+          {hiddenCount} more · {cadenceLabel(hidden)}
         </button>
       )}
     </Surface>
