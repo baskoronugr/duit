@@ -154,6 +154,11 @@ describe('subscriptionMonthlyIdr', () => {
     expect(subscriptionMonthlyIdr({ amount: 1_200_000, currency: 'IDR', cadence: 'annual' })).toBe(100_000)
   })
 
+  it('divides the IDR-converted amount by 3 for a quarterly subscription (I4)', () => {
+    // A Rp 900,000/quarter subscription is Rp 300,000/month run-rate, not the full 900,000.
+    expect(subscriptionMonthlyIdr({ amount: 900_000, currency: 'IDR', cadence: 'quarterly' })).toBe(300_000)
+  })
+
   it('converts currency before applying the cadence divisor', () => {
     // 12 USD * 16,250 = 195,000; annual -> /12 = 16,250
     expect(subscriptionMonthlyIdr({ amount: 12, currency: 'USD', cadence: 'annual' })).toBe(16_250)

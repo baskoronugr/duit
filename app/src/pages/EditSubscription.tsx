@@ -10,6 +10,20 @@ import type { Subscription } from '../data/mockData'
 const cycles = ['Monthly', 'Quarterly', 'Yearly']
 const currencies: CurrencyCode[] = ['IDR', 'USD', 'JPY', 'SGD', 'CNY']
 
+/** Maps a Subscription.cadence value to this screen's billing-cycle picker label (I4). */
+function cycleFor(cadence: Subscription['cadence']): string {
+  if (cadence === 'annual') return 'Yearly'
+  if (cadence === 'quarterly') return 'Quarterly'
+  return 'Monthly'
+}
+
+/** Maps this screen's billing-cycle picker label to a real Subscription.cadence value (I4). */
+function cadenceFor(cycle: string): Subscription['cadence'] {
+  if (cycle === 'Yearly') return 'annual'
+  if (cycle === 'Quarterly') return 'quarterly'
+  return 'monthly'
+}
+
 /** Converts a renewsInDays offset into a yyyy-mm-dd value for a <input type="date">. */
 function daysToDateValue(days: number): string {
   return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
@@ -35,7 +49,7 @@ export function EditSubscription() {
       setName(original.name)
       setAmount(String(original.amount))
       setCurrency(original.currency)
-      setCycle(original.cadence === 'annual' ? 'Yearly' : 'Monthly')
+      setCycle(cycleFor(original.cadence))
       setNextDate(daysToDateValue(original.renewsInDays))
       setOwner(original.owner)
     }
@@ -50,9 +64,7 @@ export function EditSubscription() {
     const renewsInDays = nextDate
       ? Math.max(0, Math.round((new Date(nextDate).getTime() - Date.now()) / 86_400_000))
       : original.renewsInDays
-    // Mirrors AddSubscription: only "Yearly" maps to 'annual', everything else (including
-    // Quarterly, which Subscription.cadence doesn't model) is treated as 'monthly'.
-    const cadence = cycle === 'Yearly' ? 'annual' : 'monthly'
+    const cadence = cadenceFor(cycle)
     await putSubscription({
       ...original,
       name: trimmedName,

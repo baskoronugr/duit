@@ -3,11 +3,21 @@ import { useNavigate } from 'react-router-dom'
 import { AddShell, FieldLabel, TextInput, Pills, OwnerToggle, SaveButton } from '../../components/AddShell'
 import { parseShorthandAmount, formatAmount, type CurrencyCode } from '../../data/currency'
 import { putSubscription, newId } from '../../data/db'
+import { CATEGORIES } from '../../data/categories'
+import type { Subscription } from '../../data/mockData'
 
 const cycles = ['Monthly', 'Quarterly', 'Yearly']
 const currencies: CurrencyCode[] = ['IDR', 'USD', 'JPY', 'SGD', 'CNY']
-const accounts = ['BCA Visa', 'BCA Utama', 'GoPay', 'Jenius']
-const categories = ['Subscriptions', 'Fun', 'Utilities', 'Health', 'Other']
+// Single source of truth (data/categories.ts) — see I2: this screen used to carry its own
+// drifted category list.
+const categories = CATEGORIES.map((c) => c.name)
+
+/** Maps this screen's billing-cycle picker label to a real Subscription.cadence value (I4). */
+function cadenceFor(cycle: string): Subscription['cadence'] {
+  if (cycle === 'Yearly') return 'annual'
+  if (cycle === 'Quarterly') return 'quarterly'
+  return 'monthly'
+}
 
 export function AddSubscription() {
   const navigate = useNavigate()
@@ -16,7 +26,6 @@ export function AddSubscription() {
   const [currency, setCurrency] = useState<CurrencyCode>('IDR')
   const [cycle, setCycle] = useState('Monthly')
   const [nextDate, setNextDate] = useState('')
-  const [account, setAccount] = useState('BCA Visa')
   const [category, setCategory] = useState('Subscriptions')
   const [owner, setOwner] = useState('Bas')
 
@@ -28,10 +37,7 @@ export function AddSubscription() {
       ? Math.max(0, Math.round((new Date(nextDate).getTime() - Date.now()) / 86_400_000))
       : 30
     const palette = ['#F87171', '#60A5FA', '#34D399', '#FB923C', '#A78BFA']
-    // This screen's billing-cycle picker predates cadence and offers a Quarterly option that
-    // Subscription.cadence doesn't model; only "Yearly" maps to 'annual' — everything else
-    // (including Quarterly) is treated as 'monthly' for monthly-equivalent math purposes.
-    const cadence = cycle === 'Yearly' ? 'annual' : 'monthly'
+    const cadence = cadenceFor(cycle)
     await putSubscription({
       id: newId('sub'),
       name: name.trim(),
@@ -90,9 +96,6 @@ export function AddSubscription() {
         className="mt-2.5 w-full rounded-[16px] border px-4 py-3.5 text-[14px] outline-none"
         style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
       />
-
-      <FieldLabel>Pay from</FieldLabel>
-      <Pills options={accounts} value={account} onChange={setAccount} />
 
       <FieldLabel>Category</FieldLabel>
       <Pills options={categories} value={category} onChange={setCategory} />

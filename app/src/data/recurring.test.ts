@@ -104,6 +104,39 @@ describe('monthEvents — subscriptions', () => {
       expect.objectContaining({ date: '2025-02-28', kind: 'subscription' }),
     ])
   })
+
+  // I4 — a quarterly subscription must recur every 3 months from its renewal month, not every
+  // month (which would silently triple-count it as if it were monthly).
+  it('places a quarterly subscription only in its renewal month and every 3 months after (I4)', () => {
+    const now = new Date(2026, 6, 26) // 26 Jul 2026
+    const subs = [sub({ id: 'gym', renewsInDays: 10, cadence: 'quarterly', amount: 900_000 })] // -> 5 Aug 2026
+    // Renewal month itself.
+    expect(monthEvents(2026, 7, emptyInputs({ subscriptions: subs }), now)).toEqual([
+      expect.objectContaining({ date: '2026-08-05', kind: 'subscription', amount: 900_000 }),
+    ])
+    // Not the months in between.
+    expect(monthEvents(2026, 8, emptyInputs({ subscriptions: subs }), now)).toEqual([])
+    expect(monthEvents(2026, 9, emptyInputs({ subscriptions: subs }), now)).toEqual([])
+    // 3 months later, it recurs again.
+    expect(monthEvents(2026, 10, emptyInputs({ subscriptions: subs }), now)).toEqual([
+      expect.objectContaining({ date: '2026-11-05', kind: 'subscription' }),
+    ])
+    // And does not appear before its first renewal month.
+    expect(monthEvents(2026, 6, emptyInputs({ subscriptions: subs }), now)).toEqual([])
+  })
+
+  it('clamps a quarterly subscription renewal day for a shorter month down the line', () => {
+    const now = new Date(2026, 4, 30) // 30 May 2026
+    const subs = [sub({ id: 'q31', renewsInDays: 1, cadence: 'quarterly' })] // -> 31 May 2026, day-of-month 31
+    // 3 months later is August (31 days) — still lands on the 31st.
+    expect(monthEvents(2026, 7, emptyInputs({ subscriptions: subs }), now)).toEqual([
+      expect.objectContaining({ date: '2026-08-31' }),
+    ])
+    // 6 months later is November (30 days) — clamps to the 30th.
+    expect(monthEvents(2026, 10, emptyInputs({ subscriptions: subs }), now)).toEqual([
+      expect.objectContaining({ date: '2026-11-30' }),
+    ])
+  })
 })
 
 describe('monthEvents — income', () => {
@@ -272,5 +305,15 @@ describe('sortSubscriptionsByCadence', () => {
     ]
     const sorted = sortSubscriptionsByCadence(subs, fx)
     expect(sorted.map((s) => s.id)).toEqual(['big-monthly', 'small-monthly', 'annual'])
+  })
+
+  it('sorts quarterly between monthly and annual (I4)', () => {
+    const subs = [
+      sub({ id: 'annual', amount: 1_200_000, cadence: 'annual' }),
+      sub({ id: 'monthly', amount: 200_000, cadence: 'monthly' }),
+      sub({ id: 'quarterly', amount: 900_000, cadence: 'quarterly' }),
+    ]
+    const sorted = sortSubscriptionsByCadence(subs, fx)
+    expect(sorted.map((s) => s.id)).toEqual(['monthly', 'quarterly', 'annual'])
   })
 })

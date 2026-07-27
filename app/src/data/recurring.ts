@@ -91,15 +91,26 @@ export function parseDueDay(dueDate: string | undefined): number | null {
   return day >= 1 && day <= 31 ? day : null
 }
 
+/**
+ * True when (year, month0) is a recurrence of a multi-month cadence (quarterly: every 3 months,
+ * annual: every 12 months) anchored at the subscription's first renewal month — e.g. a quarterly
+ * subscription renewing in August recurs in Nov/Feb/May/Aug every year after, not every month.
+ */
+function recursThisMonth(year: number, month0: number, anchor: Date, periodMonths: number): boolean {
+  const monthsSinceAnchor = (year - anchor.getFullYear()) * 12 + (month0 - anchor.getMonth())
+  return monthsSinceAnchor >= 0 && monthsSinceAnchor % periodMonths === 0
+}
+
 function subscriptionEvents(subs: Subscription[], year: number, month0: number, now: Date): RecurringEvent[] {
   const events: RecurringEvent[] = []
   for (const s of subs) {
     const next = addDays(now, s.renewsInDays)
-    if (s.cadence === 'annual') {
-      // Annual subscriptions recur every year in their renewal month, from the first
-      // renewal onward — not just the single year computed from "now". Clamp the day
-      // the same way the monthly branch does, for short-month renewal days (e.g. 29 Feb).
-      if (month0 === next.getMonth() && year >= next.getFullYear()) {
+    if (s.cadence === 'annual' || s.cadence === 'quarterly') {
+      // Annual/quarterly subscriptions recur every 12/3 months in their renewal month, from the
+      // first renewal onward — not just the single period computed from "now". Clamp the day the
+      // same way the monthly branch does, for short-month renewal days (e.g. 29 Feb).
+      const periodMonths = s.cadence === 'annual' ? 12 : 3
+      if (recursThisMonth(year, month0, next, periodMonths)) {
         const day = clampDay(year, month0, next.getDate())
         events.push({ date: isoDate(year, month0, day), kind: 'subscription', label: s.name, amount: s.amount, currency: s.currency, owner: s.owner })
       }
@@ -180,9 +191,9 @@ export function monthRollup(events: RecurringEvent[], fx: FxToIdr = getFxToIdr()
   return { recurringIncome, fixedBills, subscriptionsTotal, subscriptionsCount, cardDue, cardDueDate, freeAfterCommitments }
 }
 
-/** Subscriptions sorted by cadence (monthly first, annual last) then IDR-equivalent amount, descending. */
+/** Subscriptions sorted by cadence (monthly, then quarterly, then annual) then IDR-equivalent amount, descending. */
 export function sortSubscriptionsByCadence(subs: Subscription[], fx: FxToIdr = getFxToIdr()): Subscription[] {
-  const cadenceRank = { monthly: 0, annual: 1 } as const
+  const cadenceRank = { monthly: 0, quarterly: 1, annual: 2 } as const
   return [...subs].sort((a, b) => {
     if (a.cadence !== b.cadence) return cadenceRank[a.cadence] - cadenceRank[b.cadence]
     return toIdr(b.amount, b.currency, fx) - toIdr(a.amount, a.currency, fx)

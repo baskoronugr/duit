@@ -143,8 +143,11 @@ export interface Subscription {
   currency: CurrencyCode
   renewsInDays: number
   owner: 'Bas' | 'Tere'
-  /** Billing cadence: monthly-equivalent math divides annual amounts by 12 (see derive.subscriptionMonthlyIdr). */
-  cadence: 'monthly' | 'annual'
+  /**
+   * Billing cadence: monthly-equivalent math divides annual amounts by 12 and quarterly amounts
+   * by 3 (see derive.subscriptionMonthlyIdr).
+   */
+  cadence: 'monthly' | 'quarterly' | 'annual'
 }
 
 export const subscriptions: Subscription[] = [
