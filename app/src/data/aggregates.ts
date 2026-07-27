@@ -1,6 +1,7 @@
 import type { Account, Transaction, Holding, BudgetCategory, Goal } from './mockData'
 import { toIdr, monthTotals, spentByCategory, inMonth } from './derive'
 import { getFxToIdr, getCryptoUsd, getHoldingOverride, CRYPTO_IDS, type FxToIdr, type PriceOverride } from './prices'
+import type { CurrencyCode } from './currency'
 
 /** Resolves a holding's manual override, if any. Defaults to the live in-memory cache kept fresh
  *  by PricesContext; pass an explicit resolver in tests to control resolution order precisely. */
@@ -141,6 +142,15 @@ export interface HoldingValue {
   source: 'manual' | 'live' | 'fallback'
   /** When `source === 'manual'`, the override's `setAt` — for the 7-day staleness reminder. */
   overrideSetAt: number | null
+  /**
+   * The resolved value in its OWN native currency — same resolution order as `valueIdr`
+   * (manual override > live feed > stored `currentValue`), so a caller that shows a native total
+   * next to the IDR total (e.g. `byCurrencyBreakdown`) can never have the two diverge (see I6).
+   */
+  nativeValue: number
+  /** The currency `nativeValue` is actually denominated in — the override's own currency when
+   *  `source === 'manual'`, never assumed to equal `holding.priceCurrency`. */
+  nativeCurrency: CurrencyCode
 }
 
 /**
@@ -161,11 +171,15 @@ export function holdingValue(
   let valueIdr: number
   let live: boolean
   let source: HoldingValue['source']
+  let nativeValue: number
+  let nativeCurrency: CurrencyCode
 
   if (override) {
     valueIdr = toIdr(override.value, override.currency, fx)
     live = false
     source = 'manual'
+    nativeValue = override.value
+    nativeCurrency = override.currency
   } else {
     const coinId = h.assetClass === 'Crypto' ? CRYPTO_IDS[h.id] : undefined
     const livePrice = coinId ? cryptoUsd(coinId) : undefined
@@ -175,17 +189,32 @@ export function holdingValue(
       valueIdr = toIdr(nativeUsd, 'USD', fx)
       live = true
       source = 'live'
+      nativeValue = nativeUsd
+      nativeCurrency = 'USD'
     } else {
       valueIdr = toIdr(h.currentValue, h.priceCurrency, fx)
       live = false
       source = 'fallback'
+      nativeValue = h.currentValue
+      nativeCurrency = h.priceCurrency
     }
   }
 
   const gainIdr = valueIdr - investedIdr
   const gainPercent = investedIdr > 0 ? (gainIdr / investedIdr) * 100 : 0
 
-  return { holding: h, valueIdr, investedIdr, gainIdr, gainPercent, live, source, overrideSetAt: override?.setAt ?? null }
+  return {
+    holding: h,
+    valueIdr,
+    investedIdr,
+    gainIdr,
+    gainPercent,
+    live,
+    source,
+    overrideSetAt: override?.setAt ?? null,
+    nativeValue,
+    nativeCurrency,
+  }
 }
 
 export interface PortfolioTotals {

@@ -7,10 +7,10 @@
 import type { Account, Transaction, Holding, BudgetCategory } from './mockData'
 import type { Snapshot } from './snapshots'
 import type { FxToIdr } from './prices'
-import { CRYPTO_IDS } from './prices'
+import { getHoldingOverride } from './prices'
 import type { CurrencyCode } from './currency'
 import { monthTotals, toIdr } from './derive'
-import { holdingValue, netWorthIdr, budgetsWithDerivedSpent, accountBalance } from './aggregates'
+import { holdingValue, netWorthIdr, budgetsWithDerivedSpent, accountBalance, type OverrideResolver } from './aggregates'
 import { CATEGORIES, canonicalCategory } from './categories'
 
 const FALLBACK_CATEGORY_COLOR = '#8E8E99'
@@ -353,7 +353,8 @@ export function byCurrencyBreakdown(
   holdings: Holding[],
   txns: Transaction[],
   fx: FxToIdr,
-  cryptoUsd: (coinId: string) => number | undefined
+  cryptoUsd: (coinId: string) => number | undefined,
+  overrideFor: OverrideResolver = getHoldingOverride
 ): CurrencyGroup[] {
   const native = new Map<CurrencyCode, number>()
   const idr = new Map<CurrencyCode, number>()
@@ -365,13 +366,13 @@ export function byCurrencyBreakdown(
   }
 
   for (const h of holdings) {
-    const coinId = h.assetClass === 'Crypto' ? CRYPTO_IDS[h.id] : undefined
-    const livePrice = coinId ? cryptoUsd(coinId) : undefined
-    const live = h.assetClass === 'Crypto' && !!coinId && typeof livePrice === 'number'
-    const currency: CurrencyCode = live ? 'USD' : h.priceCurrency
-    const nativeValue = live ? h.quantity * (livePrice as number) : h.currentValue
-    const v = holdingValue(h, fx, cryptoUsd)
-    native.set(currency, (native.get(currency) ?? 0) + nativeValue)
+    // `nativeValue`/`nativeCurrency` come straight off `holdingValue`'s own resolution — manual
+    // override > live feed > stored `currentValue` — the SAME order used to compute `valueIdr`,
+    // so the two totals can never diverge, and a holding is bucketed by whatever currency its
+    // resolved value is actually denominated in, not the (possibly stale) `priceCurrency` (I6).
+    const v = holdingValue(h, fx, cryptoUsd, overrideFor)
+    const currency = v.nativeCurrency
+    native.set(currency, (native.get(currency) ?? 0) + v.nativeValue)
     idr.set(currency, (idr.get(currency) ?? 0) + v.valueIdr)
   }
 

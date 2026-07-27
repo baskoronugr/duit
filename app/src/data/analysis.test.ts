@@ -648,6 +648,27 @@ describe('byCurrencyBreakdown', () => {
   it('returns an empty array when there are no accounts or holdings', () => {
     expect(byCurrencyBreakdown([], [], [], fx, cryptoUsd)).toEqual([])
   })
+
+  // I6 — a manual override must move BOTH the native and IDR totals together, and must bucket
+  // by the currency the override is actually denominated in (not the holding's stale priceCurrency).
+  it('a manual override moves the native total in step with the IDR total, instead of diverging', () => {
+    const gold: Holding = holding({ id: 'antam-gold', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 30_000_000 })
+    const overrideFor = (id: string) => (id === 'antam-gold' ? { id, key: id, kind: 'holding' as const, value: 50_000_000, currency: 'IDR' as const, setAt: 0 } : undefined)
+    const result = byCurrencyBreakdown([], [gold], [], fx, cryptoUsd, overrideFor)
+    const idr = result.find((g) => g.currency === 'IDR')!
+    expect(idr.nativeTotal).toBe(50_000_000)
+    expect(idr.idrTotal).toBe(50_000_000)
+  })
+
+  it('a manual override in a currency different from priceCurrency is bucketed under the OVERRIDE currency, not priceCurrency', () => {
+    const gold: Holding = holding({ id: 'antam-gold', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 30_000_000 })
+    const overrideFor = (id: string) => (id === 'antam-gold' ? { id, key: id, kind: 'holding' as const, value: 3_000, currency: 'USD' as const, setAt: 0 } : undefined)
+    const result = byCurrencyBreakdown([], [gold], [], fx, cryptoUsd, overrideFor)
+    expect(result.find((g) => g.currency === 'IDR')).toBeUndefined()
+    const usd = result.find((g) => g.currency === 'USD')!
+    expect(usd.nativeTotal).toBe(3_000)
+    expect(usd.idrTotal).toBe(3_000 * 16_000)
+  })
 })
 
 describe('categoriesToCsv', () => {

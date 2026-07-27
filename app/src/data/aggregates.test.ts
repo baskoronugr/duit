@@ -395,6 +395,43 @@ describe('holdingValue resolution order: manual override > live feed > stored fa
   })
 })
 
+// I6 — nativeValue/nativeCurrency must follow the SAME resolution order as valueIdr, so a
+// caller building a "native total" alongside an "IDR total" (e.g. byCurrencyBreakdown) can never
+// have the two describe different things.
+describe('holdingValue native value/currency track the resolved source, not the stale stored fields', () => {
+  it('fallback: native value/currency are the stored currentValue/priceCurrency', () => {
+    const antam = holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 12_000_000 })
+    const result = holdingValue(antam, fx, () => undefined, () => undefined)
+    expect(result.nativeValue).toBe(12_000_000)
+    expect(result.nativeCurrency).toBe('IDR')
+  })
+
+  it('live: native value/currency are the live USD price, not the stored currentValue/priceCurrency', () => {
+    const btc = holding({ id: 'btc', assetClass: 'Crypto', quantity: 0.05, priceCurrency: 'USD', invested: 1_000, currentValue: 1_400 })
+    const result = holdingValue(btc, fx, () => 30_000, () => undefined)
+    expect(result.nativeValue).toBe(0.05 * 30_000)
+    expect(result.nativeCurrency).toBe('USD')
+  })
+
+  it('manual override: native value/currency are the OVERRIDE\'s value/currency, not the stored currentValue/priceCurrency', () => {
+    const antam = holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 30_000_000 })
+    const override = priceOverride({ id: 'antam', key: 'antam', value: 50_000_000, currency: 'IDR' })
+    const result = holdingValue(antam, fx, () => undefined, () => override)
+    expect(result.nativeValue).toBe(50_000_000)
+    expect(result.nativeCurrency).toBe('IDR')
+    // And the two totals now agree instead of diverging (30,000,000 vs 50,000,000).
+    expect(result.nativeValue).toBe(result.valueIdr)
+  })
+
+  it('manual override in a DIFFERENT currency than priceCurrency: native currency follows the override, not priceCurrency', () => {
+    const antam = holding({ id: 'antam', assetClass: 'Gold', priceCurrency: 'IDR', invested: 10_000_000, currentValue: 30_000_000 })
+    const override = priceOverride({ id: 'antam', key: 'antam', value: 3_000, currency: 'USD' })
+    const result = holdingValue(antam, fx, () => undefined, () => override)
+    expect(result.nativeCurrency).toBe('USD')
+    expect(result.nativeValue).toBe(3_000)
+  })
+})
+
 describe('portfolioTotals with a holding override', () => {
   it('an override changes the portfolio total immediately', () => {
     const holdings: Holding[] = [
