@@ -13,19 +13,29 @@ interface Message {
   text: string
 }
 
-const initialMessages: Message[] = [{ role: 'user', text: 'Berapa spending makan di luar bulan ini vs bulan lalu?' }]
+const EXAMPLE_QUESTION = 'Berapa spending makan di luar bulan ini vs bulan lalu?'
 
 const suggestions = ['Show those brunches', 'Tighten Dining budget', 'Compare vs Tere']
 
+// The natural-language Q&A engine behind "Ask Duit" is blocked on an AI API key — there is no
+// live query path. Rather than silently swallowing whatever the user sends (which used to leave
+// a user bubble with no reply, forever), every send gets this same honest reply so the screen
+// never presents itself as a working chat.
+const NOT_WIRED_UP_TEXT =
+  "Free-form answers aren't available yet — that needs an AI key that isn't set up. The Dining insight above is real, derived from your data; it won't change based on what you type here."
+
 export function AssistantChat() {
-  const [messages, setMessages] = useState<Message[]>(initialMessages)
+  // Only the user's own follow-up messages (and the honest canned reply to each) live in this
+  // list — the example question and its real insight below are always shown, not conditioned on
+  // this state, so interacting here can never make the real insight disappear.
+  const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const { items: txns } = useCollection<Transaction>('transaction')
   const { fx } = liveInputs()
 
   function send(text: string) {
     if (!text.trim()) return
-    setMessages((m) => [...m, { role: 'user', text }])
+    setMessages((m) => [...m, { role: 'user', text }, { role: 'assistant', text: NOT_WIRED_UP_TEXT }])
     setInput('')
   }
 
@@ -68,11 +78,25 @@ export function AssistantChat() {
         </div>
 
         <div className="mt-[18px] flex flex-1 flex-col gap-3.5 overflow-y-auto">
-          {messages.length === 1 && (
-            <div className="self-center text-[10px]" style={{ color: 'var(--text-3)' }}>
-              example question · the answer below is your real data
-            </div>
-          )}
+          <div className="self-center text-[10px]" style={{ color: 'var(--text-3)' }}>
+            example question · the answer below is your real data · new questions get a fixed reply, not a live one
+          </div>
+          <div
+            className="max-w-[82%] self-end rounded-[20px] rounded-br-[6px] px-4 py-3 text-[13px] leading-relaxed text-white"
+            style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
+          >
+            {EXAMPLE_QUESTION}
+          </div>
+
+          <AssistantDiningInsight
+            currentAmount={dive.amount}
+            previousAmount={prevAmount}
+            deltaPct={dive.deltaPct}
+            txnCount={dive.txnCount}
+            currentLabel={buckets[activeIndex] ? `${buckets[activeIndex].label} (to date)` : ''}
+            previousLabel={prevBucket?.label ?? ''}
+          />
+
           {messages.map((m, i) =>
             m.role === 'user' ? (
               <div
@@ -85,17 +109,6 @@ export function AssistantChat() {
             ) : (
               <AssistantBubble key={i} text={m.text} />
             ),
-          )}
-
-          {messages.length === 1 && (
-            <AssistantDiningInsight
-              currentAmount={dive.amount}
-              previousAmount={prevAmount}
-              deltaPct={dive.deltaPct}
-              txnCount={dive.txnCount}
-              currentLabel={buckets[activeIndex] ? `${buckets[activeIndex].label} (to date)` : ''}
-              previousLabel={prevBucket?.label ?? ''}
-            />
           )}
 
           <div className="flex max-w-[95%] flex-wrap gap-2 self-start">
