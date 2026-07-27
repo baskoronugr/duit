@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { SyncSection } from '../components/SyncSection'
 import { AddAccountForm } from '../components/AddAccountForm'
-import { formatAmount, parseShorthandAmount, type CurrencyCode } from '../data/currency'
+import { formatAmount, parseFxRateInput, type CurrencyCode } from '../data/currency'
 import { type Account, type Transaction } from '../data/mockData'
 import { listAccounts, putPriceOverride, deletePriceOverride } from '../data/db'
 import { useSync } from '../data/SyncContext'
@@ -56,8 +56,8 @@ export function Settings() {
   }
 
   async function saveFxOverride(c: CurrencyCode) {
-    const parsed = parseShorthandAmount(fxEditValue)
-    if (parsed === null || parsed <= 0) return
+    const parsed = parseFxRateInput(fxEditValue)
+    if (parsed === null) return
     await putPriceOverride({ id: c, key: c, kind: 'fx', value: parsed, currency: 'IDR', setAt: Date.now() })
     await reloadOverrides()
     cancelFxEdit()
@@ -199,31 +199,46 @@ export function Settings() {
                 )}
               </div>
               {isEditing && (
-                <div className="mt-2 flex items-center gap-2">
-                  <input
-                    value={fxEditValue}
-                    onChange={(e) => setFxEditValue(e.target.value)}
-                    placeholder={`IDR per 1 ${info.currency}`}
-                    autoFocus
-                    className="w-full rounded-[10px] border px-3 py-2 text-[12.5px] tnum outline-none"
-                    style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void saveFxOverride(info.currency)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white"
-                    style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
-                  >
-                    <Check size={14} strokeWidth={2.4} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cancelFxEdit}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-3)' }}
-                  >
-                    <X size={14} strokeWidth={2.2} />
-                  </button>
+                <div className="mt-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={fxEditValue}
+                      onChange={(e) => setFxEditValue(e.target.value)}
+                      placeholder={`IDR per 1 ${info.currency}`}
+                      autoFocus
+                      className="w-full rounded-[10px] border px-3 py-2 text-[12.5px] tnum outline-none"
+                      style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void saveFxOverride(info.currency)}
+                      disabled={parseFxRateInput(fxEditValue) === null}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40"
+                      style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
+                    >
+                      <Check size={14} strokeWidth={2.4} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelFxEdit}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-3)' }}
+                    >
+                      <X size={14} strokeWidth={2.2} />
+                    </button>
+                  </div>
+                  {/* Preview the parsed value before it's committed — so a re-typed "16.250" is
+                      visibly 16,250, never silently misread as 16 (see I7). */}
+                  {fxEditValue.trim() !== '' && (
+                    <div
+                      className="mt-1.5 text-[11px]"
+                      style={{ color: parseFxRateInput(fxEditValue) === null ? '#F59E0B' : 'var(--text-3)' }}
+                    >
+                      {parseFxRateInput(fxEditValue) !== null
+                        ? `= ${formatAmount(parseFxRateInput(fxEditValue)!, 'IDR')} per 1 ${info.currency}`
+                        : `Enter a plausible rate for ${info.currency}, e.g. ${formatAmount(Math.round(info.rateToIdr), 'IDR')} — dots group thousands, not decimals.`}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

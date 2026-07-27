@@ -43,3 +43,32 @@ export function parseShorthandAmount(input: string): number | null {
   if (suffix === 'm') return Math.round(num * 1_000_000)
   return Math.round(num)
 }
+
+/** Sane bounds for an "IDR per 1 unit" FX rate — comfortably outside the current app currencies'
+ *  ranges (JPY ~100, CNY ~2,200, SGD ~12,000, USD ~16,000) in both directions, so a genuine rate
+ *  is always accepted while a parsing slip (or fat-fingered typo) that's off by ~1000x is rejected
+ *  rather than silently corrupting every FX-derived figure in the app (see I7). */
+export const MIN_PLAUSIBLE_FX_RATE = 50
+export const MAX_PLAUSIBLE_FX_RATE = 100_000
+
+/**
+ * Parses an FX rate the way the app actually DISPLAYS one — Indonesian-style grouping, e.g.
+ * `formatAmount(16_250, 'IDR')` renders "Rp 16.250", where the `.` groups thousands rather than
+ * marking a decimal. `parseShorthandAmount` gets this wrong for FX entry (it treats `.` as a
+ * decimal point, so re-typing "16.250" back yields 16) — it's the right parser for its own use
+ * case ("45k"/"1.2m" transaction-amount shorthand) but the wrong one here, so this is a separate,
+ * dedicated function rather than a shared one bent to fit both.
+ *
+ * Accepts plain digits ("16250"), dot-grouped ("16.250") or comma-grouped ("16,250") input — every
+ * group after the first must be exactly 3 digits, so an ambiguous "16.25" (a real decimal, not a
+ * thousands group) is rejected rather than guessed at. Also rejects anything outside
+ * [MIN_PLAUSIBLE_FX_RATE, MAX_PLAUSIBLE_FX_RATE] as implausible for this app's currencies.
+ */
+export function parseFxRateInput(input: string): number | null {
+  const trimmed = input.trim()
+  if (!/^\d+$|^\d{1,3}(?:\.\d{3})+$|^\d{1,3}(?:,\d{3})+$/.test(trimmed)) return null
+  const value = Number(trimmed.replace(/[.,]/g, ''))
+  if (!Number.isFinite(value)) return null
+  if (value < MIN_PLAUSIBLE_FX_RATE || value > MAX_PLAUSIBLE_FX_RATE) return null
+  return value
+}
