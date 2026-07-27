@@ -135,7 +135,12 @@ interface SharedProps {
 function StatStrip({ rollup, committed }: { rollup: MonthRollup; committed: number }) {
   const stats = [
     { label: 'committed', value: formatAmount(Math.round(committed), 'IDR') },
-    { label: 'free cash', value: formatAmount(Math.round(rollup.freeAfterCommitments), 'IDR'), color: 'var(--text-pos)' },
+    {
+      label: 'free cash',
+      value: formatAmount(Math.round(rollup.freeAfterCommitments), 'IDR'),
+      // A shortfall (commitments exceeding income) must render as a loss, not green (I11).
+      color: rollup.freeAfterCommitments >= 0 ? 'var(--text-pos)' : 'var(--text-neg)',
+    },
     { label: 'subs count', value: String(rollup.subscriptionsCount) },
   ]
   return (

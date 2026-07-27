@@ -145,6 +145,60 @@ describe('monthEvents — card due dates', () => {
     })
     expect(monthEvents(2026, 6, inputs)).toEqual([])
   })
+
+  // I11 — the due amount must reflect the balance as of the month being VIEWED, not today's
+  // balance regardless of which month the calendar cursor is on.
+  it('reflects the balance as of the due date in the viewed month, ignoring transactions after it', () => {
+    const txns = [
+      {
+        id: 'jul-purchase',
+        merchant: 'Groceries',
+        category: 'Groceries',
+        categoryColor: '#2DD4BF',
+        account: 'BCA Visa',
+        accountId: 'visa',
+        amount: -1_000_000,
+        currency: 'IDR' as const,
+        date: '2026-07-10',
+        owner: 'Bas' as const,
+        source: 'manual' as const,
+        type: 'expense' as const,
+      },
+      {
+        id: 'aug-purchase',
+        merchant: 'Electronics',
+        category: 'Household',
+        categoryColor: '#F59E0B',
+        account: 'BCA Visa',
+        accountId: 'visa',
+        amount: -3_000_000,
+        currency: 'IDR' as const,
+        date: '2026-08-05',
+        owner: 'Bas' as const,
+        source: 'manual' as const,
+        type: 'expense' as const,
+      },
+    ]
+    const inputs = emptyInputs({
+      accounts: [account({ id: 'visa', name: 'BCA Visa', dueDate: '10 Jul', openingBalance: 0 })],
+      transactions: txns,
+    })
+    // Viewing July: only the July purchase has happened by the July 10 due date.
+    const julyEvents = monthEvents(2026, 6, inputs)
+    expect(julyEvents).toEqual([expect.objectContaining({ date: '2026-07-10', amount: 1_000_000 })])
+
+    // Viewing August: both purchases have happened by the August 10 due date.
+    const augEvents = monthEvents(2026, 7, inputs)
+    expect(augEvents).toEqual([expect.objectContaining({ date: '2026-08-10', amount: 4_000_000 })])
+  })
+
+  it('does not treat a card in credit as a bill due (no Math.abs sign inversion)', () => {
+    const inputs = emptyInputs({
+      // Overpaid — the household paid more than they owed, so the balance is positive (in credit).
+      accounts: [account({ id: 'visa', name: 'BCA Visa', dueDate: '5 Aug', openingBalance: 200_000 })],
+    })
+    expect(monthEvents(2026, 6, inputs)).toEqual([])
+  })
 })
 
 describe('parseDueDay', () => {

@@ -130,8 +130,16 @@ function cardDueEvents(accounts: Account[], transactions: Transaction[], year: n
     const dueDay = parseDueDay(a.dueDate)
     if (dueDay === null) continue
     const day = clampDay(year, month0, dueDay)
-    const owed = Math.abs(accountBalance(a, transactions))
-    events.push({ date: isoDate(year, month0, day), kind: 'bill', label: `${a.name} due`, amount: owed, currency: a.currency, owner: a.owner })
+    const dueDateIso = isoDate(year, month0, day)
+    // Balance as of the due date being VIEWED, not today's balance regardless of which month the
+    // calendar cursor is on — filter to transactions up to (and including) that date (I11).
+    const asOfDue = transactions.filter((t) => t.date <= dueDateIso)
+    const balance = accountBalance(a, asOfDue)
+    // A card in credit (balance >= 0) has nothing due — Math.abs'ing a positive balance would
+    // invert it into a phantom bill (I11).
+    if (balance >= 0) continue
+    const owed = Math.abs(balance)
+    events.push({ date: dueDateIso, kind: 'bill', label: `${a.name} due`, amount: owed, currency: a.currency, owner: a.owner })
   }
   return events
 }
