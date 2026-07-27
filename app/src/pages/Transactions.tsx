@@ -25,14 +25,16 @@ import {
   ownerChipLabel,
   selectionState,
   transactionsToCsv,
+  matchesType,
+  matchesCategory,
+  matchesAccount,
+  matchesSearch,
   type TransactionsTableFilters,
   type TypeFilterValue,
   type OwnerFilterValue,
   type SelectionState,
   type DateRangeFilter,
 } from '../data/transactionsTable'
-
-const chips = ['July', 'Category', 'Account', 'Type']
 
 function dayLabel(iso: string): string {
   const d = new Date(iso)
@@ -50,9 +52,27 @@ export function Transactions() {
   const { items, reload } = useCollection<Transaction>('transaction')
   const { items: accounts } = useCollection<Account>('account')
 
+  // Mobile search + filter — reuses the same pure predicates as the desktop power-table
+  // (data/transactionsTable.ts) rather than a second filter implementation.
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [mobileType, setMobileType] = useState<TypeFilterValue>('All')
+  const [mobileCategory, setMobileCategory] = useState('All')
+  const [mobileAccountId, setMobileAccountId] = useState('All')
+  const hasActiveMobileFilters = mobileType !== 'All' || mobileCategory !== 'All' || mobileAccountId !== 'All'
+
   const filtered = useMemo(
-    () => items.filter((t) => matchesOwner(t, owner)),
-    [items, owner],
+    () =>
+      items.filter(
+        (t) =>
+          matchesOwner(t, owner) &&
+          matchesType(t, mobileType) &&
+          matchesCategory(t, mobileCategory) &&
+          matchesAccount(t, mobileAccountId) &&
+          matchesSearch(t, search),
+      ),
+    [items, owner, mobileType, mobileCategory, mobileAccountId, search],
   )
 
   const now = useMemo(() => new Date(), [])
@@ -85,36 +105,99 @@ export function Transactions() {
         <div className="flex items-center justify-between">
           <div className="text-[18px] font-extrabold">Transactions</div>
           <div className="flex gap-2.5">
-            {[Search, SlidersHorizontal].map((Icon, i) => (
-              <div
-                key={i}
-                className="flex h-11 w-11 items-center justify-center rounded-full border"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-2)' }}
-              >
-                <Icon size={17} strokeWidth={1.8} />
-              </div>
-            ))}
+            <button
+              onClick={() => setSearchOpen((s) => !s)}
+              aria-label="Search transactions"
+              aria-pressed={searchOpen}
+              className="flex h-11 w-11 items-center justify-center rounded-full border"
+              style={
+                searchOpen
+                  ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6', color: 'var(--text)' }
+                  : { background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-2)' }
+              }
+            >
+              <Search size={17} strokeWidth={1.8} />
+            </button>
+            <button
+              onClick={() => setFiltersOpen((f) => !f)}
+              aria-label="Filter transactions"
+              aria-pressed={filtersOpen}
+              className="flex h-11 w-11 items-center justify-center rounded-full border"
+              style={
+                filtersOpen || hasActiveMobileFilters
+                  ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6', color: 'var(--text)' }
+                  : { background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-2)' }
+              }
+            >
+              <SlidersHorizontal size={17} strokeWidth={1.8} />
+            </button>
           </div>
         </div>
 
         <OwnerFilter value={owner} onChange={setOwner} />
 
-        <div className="mt-3 flex gap-2 overflow-x-auto">
-          {chips.map((c, i) => (
-            <div
-              key={c}
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-[11.5px]"
-              style={
-                i === 0
-                  ? { background: 'rgba(180,76,246,.16)', borderColor: '#B44CF6', fontWeight: 600 }
-                  : { background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)' }
-              }
-            >
-              {c}
-              {i === 0 && <X size={12} strokeWidth={2.4} />}
-            </div>
-          ))}
-        </div>
+        {searchOpen && (
+          <div
+            className="mt-3 flex items-center gap-2 rounded-full border px-4 py-2.5"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+          >
+            <Search size={15} strokeWidth={1.8} style={{ color: 'var(--text-3)' }} />
+            <input
+              autoFocus
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search merchant, note, amount…"
+              className="w-full bg-transparent text-[13px] outline-none"
+              style={{ color: 'var(--text)' }}
+            />
+            {search && (
+              <button onClick={() => setSearch('')} aria-label="Clear search">
+                <X size={14} strokeWidth={2.2} style={{ color: 'var(--text-3)' }} />
+              </button>
+            )}
+          </div>
+        )}
+
+        {filtersOpen && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <FilterSelect
+              value={mobileType}
+              onChange={setMobileType}
+              options={[
+                { value: 'All' as const, label: 'Type' },
+                { value: 'expense' as const, label: 'Expense' },
+                { value: 'income' as const, label: 'Income' },
+                { value: 'transfer' as const, label: 'Transfer' },
+              ]}
+              active={mobileType !== 'All'}
+            />
+            <FilterSelect
+              value={mobileCategory}
+              onChange={setMobileCategory}
+              options={[{ value: 'All', label: 'Category' }, ...CATEGORIES.map((c) => ({ value: c.name, label: c.name }))]}
+              active={mobileCategory !== 'All'}
+            />
+            <FilterSelect
+              value={mobileAccountId}
+              onChange={setMobileAccountId}
+              options={[{ value: 'All', label: 'Account' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]}
+              active={mobileAccountId !== 'All'}
+            />
+            {hasActiveMobileFilters && (
+              <button
+                onClick={() => {
+                  setMobileType('All')
+                  setMobileCategory('All')
+                  setMobileAccountId('All')
+                }}
+                className="flex items-center gap-1 rounded-full border px-3 py-2 text-[11.5px] font-semibold"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text-2)' }}
+              >
+                Clear <X size={12} strokeWidth={2.4} />
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="mt-4 flex gap-2.5">
           <Surface className="flex-1 !rounded-[18px] !px-3.5 !py-3">
