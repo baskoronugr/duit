@@ -44,6 +44,8 @@ function dayLabel(iso: string): string {
 
 export function Transactions() {
   const navigate = useNavigate()
+  usePrices() // subscribe so day subtotals re-derive when live FX refreshes
+  const { fx } = liveInputs()
   const [owner, setOwner] = useState<Owner>('All')
   const { items, reload } = useCollection<Transaction>('transaction')
   const { items: accounts } = useCollection<Account>('account')
@@ -69,10 +71,12 @@ export function Transactions() {
     return [...map.entries()].map(([date, rows]) => ({
       date,
       label: dayLabel(date),
-      subtotal: rows.reduce((s, r) => s + r.amount, 0),
+      // Convert each row to IDR before summing — rows in a day can mix currencies
+      // (e.g. an IDR grocery run and a USD dinner), and raw amounts aren't comparable (I1).
+      subtotal: filteredSum(rows, fx),
       rows,
     }))
-  }, [filtered])
+  }, [filtered, fx])
 
   return (
     <Screen wideOnDesktop>
