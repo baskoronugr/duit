@@ -10,6 +10,7 @@ import {
   contributedThisMonthIdr,
   goalContribution,
   isMeaningfullyBehindPlan,
+  trackedSavingsPlanIdr,
   type GoalContribution,
 } from '../data/contributions'
 import { usePrices } from '../data/PricesContext'
@@ -47,9 +48,14 @@ export function Goals() {
   const plannedByGoalId = new Map(savingsPlan(goals, incomeIdr, DEFAULT_RATE).map((t) => [t.goalId, t.monthlyTarget]))
   const savingPerMonth = [...plannedByGoalId.values()].reduce((sum, v) => sum + v, 0)
   const contributedThisMonth = contributedThisMonthIdr(goals, txns, portfolio.investedIdr, snapshots, fx, y, m0)
+  // Compare like with like (I8): contributedThisMonth.totalIdr excludes manual-backed goals (no
+  // transaction trail to measure them by), so the plan side of the "behind plan?" check must
+  // exclude the same goals — otherwise a manual goal's planned share reads as a permanent,
+  // unfixable shortfall even when every trackable goal is fully funded.
+  const trackedSavingPerMonth = trackedSavingsPlanIdr(goals, plannedByGoalId)
   // "Meaningfully" trailing plan — a >10% shortfall, not FX-rounding noise — before we call it out.
-  const savingsGap = savingPerMonth - contributedThisMonth.totalIdr
-  const hasMeaningfulGap = isMeaningfullyBehindPlan(savingPerMonth, contributedThisMonth.totalIdr)
+  const savingsGap = trackedSavingPerMonth - contributedThisMonth.totalIdr
+  const hasMeaningfulGap = isMeaningfullyBehindPlan(trackedSavingPerMonth, contributedThisMonth.totalIdr)
   const netWithdrawalThisMonth = contributedThisMonth.totalIdr < 0
 
   return (

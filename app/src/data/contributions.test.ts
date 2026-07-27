@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { goalContribution, portfolioInflowIdr, contributedThisMonthIdr, isMeaningfullyBehindPlan } from './contributions'
+import {
+  goalContribution,
+  portfolioInflowIdr,
+  contributedThisMonthIdr,
+  isMeaningfullyBehindPlan,
+  isContributionTracked,
+  trackedSavingsPlanIdr,
+} from './contributions'
 import type { Goal, Transaction } from './mockData'
 import type { FxToIdr } from './prices'
 import type { Snapshot } from './snapshots'
@@ -201,5 +208,50 @@ describe('isMeaningfullyBehindPlan', () => {
 
   it('is false when nothing is planned, regardless of actual — no baseline to fall behind on', () => {
     expect(isMeaningfullyBehindPlan(0, -500_000)).toBe(false)
+  })
+})
+
+describe('isContributionTracked', () => {
+  it('is false only for manual backing — pocket and portfolio are always measurable', () => {
+    expect(isContributionTracked(goal({ backing: 'manual' }))).toBe(false)
+    expect(isContributionTracked(goal({ backing: 'pocket' }))).toBe(true)
+    expect(isContributionTracked(goal({ backing: 'portfolio' }))).toBe(true)
+  })
+})
+
+// I8 — the aggregate "behind plan" banner must compare a planned figure against an actual figure
+// covering the SAME set of goals. `contributedThisMonthIdr`'s totalIdr excludes manual-backed
+// goals (unmeasurable by design); `trackedSavingsPlanIdr` mirrors that same exclusion on the plan
+// side, so a household that fully funds every trackable goal is never told it's behind just
+// because a manual goal's planned share can't be measured.
+describe('trackedSavingsPlanIdr', () => {
+  it('excludes a manual-backed goal\'s planned share from the total', () => {
+    const g1 = goal({ id: 'g1', backing: 'pocket', weight: 40 })
+    const g2 = goal({ id: 'g2', backing: 'portfolio', weight: 30 })
+    const g3 = goal({ id: 'g3', backing: 'manual', weight: 30 })
+    const plannedByGoalId = new Map([
+      ['g1', 3_200_000],
+      ['g2', 2_400_000],
+      ['g3', 2_400_000],
+    ])
+    // Reproduces the I8 failure scenario: full plan is 8,000,000, but only the two tracked
+    // goals' 5,600,000 combined share should be compared against the actual tracked contribution.
+    expect(trackedSavingsPlanIdr([g1, g2, g3], plannedByGoalId)).toBe(5_600_000)
+  })
+
+  it('equals the full plan total when every goal is tracked', () => {
+    const g1 = goal({ id: 'g1', backing: 'pocket', weight: 100 })
+    const plannedByGoalId = new Map([['g1', 8_000_000]])
+    expect(trackedSavingsPlanIdr([g1], plannedByGoalId)).toBe(8_000_000)
+  })
+
+  it('is 0 when every goal is manual-backed', () => {
+    const g1 = goal({ id: 'g1', backing: 'manual', weight: 100 })
+    const plannedByGoalId = new Map([['g1', 8_000_000]])
+    expect(trackedSavingsPlanIdr([g1], plannedByGoalId)).toBe(0)
+  })
+
+  it('is 0 for an empty goal list', () => {
+    expect(trackedSavingsPlanIdr([], new Map())).toBe(0)
   })
 })

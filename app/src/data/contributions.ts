@@ -94,6 +94,32 @@ export function isMeaningfullyBehindPlan(plannedIdr: number, actualIdr: number):
   return plannedIdr > 0 && plannedIdr - actualIdr > plannedIdr * 0.1
 }
 
+/**
+ * True when a goal's contribution is measurable from real data — false only for `manual` backing,
+ * which has no transaction trail (see `goalContribution`). Exposed so a caller building a
+ * "planned" figure to compare against `contributedThisMonthIdr`'s `totalIdr` can restrict the plan
+ * to the same set of goals the actual figure can measure (see `trackedSavingsPlanIdr`, I8).
+ */
+export function isContributionTracked(goal: Pick<Goal, 'backing'>): boolean {
+  return goal.backing !== 'manual'
+}
+
+/**
+ * The portion of a monthly savings plan that covers only tracked (non-manual) goals — the same
+ * subset `contributedThisMonthIdr`'s `totalIdr` can measure. Compare this, not the full plan
+ * total, against `totalIdr` when deciding whether a household is "behind plan": comparing the FULL
+ * plan (every goal, including untrackable manual ones) against a necessarily-partial actual figure
+ * reports a permanent false shortfall equal to the manual goals' planned share, even when every
+ * trackable goal is fully funded (see I8).
+ *
+ * `plannedByGoalId` is the caller's own goalId -> monthly-planned-IDR map (e.g. built from
+ * `savingsPlan(...)`), so this stays a pure re-aggregation with no knowledge of how the plan itself
+ * is computed.
+ */
+export function trackedSavingsPlanIdr(goals: Goal[], plannedByGoalId: Map<string, number>): number {
+  return goals.filter(isContributionTracked).reduce((sum, g) => sum + (plannedByGoalId.get(g.id) ?? 0), 0)
+}
+
 export interface ContributedTotal {
   totalIdr: number
   /** True when at least one goal's contribution is unmeasurable (manual backing) — `totalIdr`
