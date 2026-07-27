@@ -228,7 +228,7 @@ export function Summary() {
         </Surface>
         <Surface className="flex-1 !p-4">
           <Repeat size={18} color="#FB923C" />
-          <div className="mt-2 text-[10.5px]" style={{ color: 'var(--text-3)' }}>Subscriptions</div>
+          <div className="mt-2 text-[10.5px]" style={{ color: 'var(--text-3)' }}>Subscriptions (avg)</div>
           <div className="text-[15px] font-extrabold tnum">≈ {formatAmount(Math.round(subsMonthly), 'IDR')}</div>
           <div className="mt-1 text-[10px] tnum" style={{ color: 'var(--text-3)' }}>
             /mo · {subscriptions.length} active

@@ -29,7 +29,9 @@ export function Subscriptions() {
         className="mt-4 rounded-[24px] p-5 shadow-[0_16px_40px_rgba(251,146,60,0.25)]"
         style={{ background: 'linear-gradient(140deg,#FB923C,#EA7317)' }}
       >
-        <div className="text-[12px] font-semibold text-white/85">Monthly subscriptions</div>
+        {/* Monthly-equivalent run-rate (annual/quarterly amounts averaged down), not the actual
+            calendar cash-out — see /recurring's "due this month" line for that number (I5). */}
+        <div className="text-[12px] font-semibold text-white/85">Monthly subscriptions (avg)</div>
         <div className="mt-2 text-[30px] font-extrabold tracking-[-0.5px] tnum text-white">
           ≈ {formatAmount(Math.round(monthlyIdr), 'IDR')}
         </div>

@@ -186,7 +186,10 @@ function CommitmentsCard({ year, month0, rollup }: { year: number; month0: numbe
           </b>
         </div>
         <div className="flex justify-between">
-          <span style={{ color: 'var(--text-3)' }}>subscriptions ({rollup.subscriptionsCount})</span>
+          {/* Calendar cash-out for the viewed month — an annual/quarterly renewal counts its full
+              amount here, unlike the monthly-equivalent run-rate shown on /subscriptions and
+              /summary (see I5). Label makes clear this is what's actually due this month. */}
+          <span style={{ color: 'var(--text-3)' }}>subscriptions due this month ({rollup.subscriptionsCount})</span>
           <b className="tnum" style={{ color: 'var(--text-neg)' }}>
             −{formatAmount(Math.round(rollup.subscriptionsTotal), 'IDR')}
           </b>
