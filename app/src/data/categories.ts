@@ -29,6 +29,12 @@ export const CATEGORIES: Category[] = [
 /** Legacy/drifted category name -> canonical `CATEGORIES` name. */
 export const CATEGORY_ALIASES: Record<string, string> = {
   Subscription: 'Subscriptions',
+  // ReceiptScan/AddSubscription/EditTransaction each shipped their own category list before this
+  // module existed; these three names were written to real transactions and must keep resolving
+  // to a canonical envelope instead of going permanently invisible to budget spend (see I2).
+  Home: 'Household',
+  Utilities: 'Household',
+  Fun: 'Other',
 }
 
 /** Resolves a (possibly legacy) category name to its canonical `CATEGORIES` name. Unknown names pass through unchanged. */

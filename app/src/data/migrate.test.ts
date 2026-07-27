@@ -301,6 +301,18 @@ describe('computeCategoryMigration', () => {
     const patches = computeCategoryMigration([legacy, canonical])
     expect(patches.txns).toEqual([{ id: 't1', category: 'Subscriptions', categoryColor: '#FB923C' }])
   })
+
+  it('rewrites the drifted ReceiptScan/AddSubscription category names to their canonical envelope (I2)', () => {
+    const home = txn({ id: 't1', category: 'Home', categoryColor: '#F6CE45' })
+    const utilities = txn({ id: 't2', category: 'Utilities', categoryColor: '#FB923C' })
+    const fun = txn({ id: 't3', category: 'Fun', categoryColor: '#A78BFA' })
+    const patches = computeCategoryMigration([home, utilities, fun])
+    expect(patches.txns).toEqual([
+      { id: 't1', category: 'Household', categoryColor: '#3A3A44' },
+      { id: 't2', category: 'Household', categoryColor: '#3A3A44' },
+      { id: 't3', category: 'Other', categoryColor: '#8E8E99' },
+    ])
+  })
 })
 
 describe('computeSubscriptionsMigration', () => {

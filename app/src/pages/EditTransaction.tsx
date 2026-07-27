@@ -6,8 +6,12 @@ import { parseShorthandAmount, formatAmount } from '../data/currency'
 import { putTransaction, removeEntity } from '../data/db'
 import { useCollection } from '../data/useCollection'
 import type { Account, Transaction } from '../data/mockData'
+import { CATEGORIES } from '../data/categories'
 
-const categories = ['Groceries', 'Dining', 'Transport', 'Utilities', 'Fun', 'Health', 'Home', 'Income', 'Transfer', 'Subscription']
+// Single source of truth (data/categories.ts) plus the two pseudo-categories ("Income", "Transfer")
+// that aren't expense budget envelopes. This used to carry its own drifted list, including the
+// legacy singular "Subscription" that computeCategoryMigration then rewrites on next load (I2).
+const categories = [...CATEGORIES.map((c) => c.name), 'Income', 'Transfer']
 const types: Transaction['type'][] = ['expense', 'income', 'transfer']
 
 export function EditTransaction() {

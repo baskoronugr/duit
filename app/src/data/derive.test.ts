@@ -199,6 +199,22 @@ describe('spentByCategory', () => {
     ]
     expect(spentByCategory(txns, 2026, 6)).toEqual({ Groceries: 100_000, Dining: 50_000 })
   })
+
+  it('folds a receipt filed under the drifted "Home" name into the "Household" envelope (I2)', () => {
+    const txns: Transaction[] = [
+      txn({ id: 't1', category: 'Home', amount: -850_000 }),
+      txn({ id: 't2', category: 'Household', amount: -100_000 }),
+    ]
+    expect(spentByCategory(txns, 2026, 6)).toEqual({ Household: 950_000 })
+  })
+
+  it('folds "Utilities" and "Fun" spend into their canonical envelopes (I2)', () => {
+    const txns: Transaction[] = [
+      txn({ id: 't1', category: 'Utilities', amount: -120_000 }),
+      txn({ id: 't2', category: 'Fun', amount: -75_000 }),
+    ]
+    expect(spentByCategory(txns, 2026, 6)).toEqual({ Household: 120_000, Other: 75_000 })
+  })
 })
 
 describe('iconForCategory', () => {

@@ -8,20 +8,13 @@ import { putTransaction, newId } from '../data/db'
 import { useCollection } from '../data/useCollection'
 import { useProfile } from '../theme/ProfileContext'
 import type { Account } from '../data/mockData'
+import { CATEGORIES, categoryByName } from '../data/categories'
 
 type Stage = 'capture' | 'review'
 
-const categoriesList = ['Groceries', 'Dining', 'Transport', 'Utilities', 'Fun', 'Health', 'Home']
-
-const CAT_COLOR: Record<string, string> = {
-  Groceries: '#2DD4BF',
-  Dining: '#60A5FA',
-  Transport: '#F472B6',
-  Utilities: '#FB923C',
-  Fun: '#A78BFA',
-  Health: '#F87171',
-  Home: '#F6CE45',
-}
+// Single source of truth (data/categories.ts) — see I2: this screen used to carry its own drifted
+// category list and a second, disagreeing color map.
+const categoriesList = CATEGORIES.map((c) => c.name)
 
 export function ReceiptScan() {
   const navigate = useNavigate()
@@ -197,7 +190,7 @@ export function ReceiptScan() {
             id: newId('txn'),
             merchant,
             category,
-            categoryColor: CAT_COLOR[category] ?? '#8E8E99',
+            categoryColor: categoryByName(category)?.color ?? '#8E8E99',
             account: selectedAccount?.name ?? '',
             accountId: selectedAccount?.id ?? '',
             amount: -Math.abs(parsedAmount),
@@ -358,7 +351,7 @@ function SelectField({
   confidence: 'high' | 'low'
   pill?: boolean
 }) {
-  const pillColor = pill ? (CAT_COLOR[value] ?? '#8E8E99') : undefined
+  const pillColor = pill ? (categoryByName(value)?.color ?? '#8E8E99') : undefined
   return (
     <div className="flex items-center justify-between gap-3 py-3">
       <span className="text-[11.5px]" style={{ color: 'var(--text-3)' }}>
