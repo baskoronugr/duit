@@ -53,7 +53,7 @@ export function Investments() {
   }
 
   async function saveOverride(h: Holding) {
-    const parsed = parseShorthandAmount(editValue)
+    const parsed = parseShorthandAmount(editValue, h.priceCurrency)
     if (parsed === null || parsed < 0) return
     await putPriceOverride({ id: h.id, key: h.id, kind: 'holding', value: parsed, currency: h.priceCurrency, setAt: Date.now() })
     await reloadOverrides()

@@ -32,16 +32,23 @@ export function currencyTag(currency: CurrencyCode): string {
   return currency
 }
 
-/** Parses shorthand amount entry like "45k" -> 45000, "1.2m" -> 1200000. */
-export function parseShorthandAmount(input: string): number | null {
+/**
+ * Parses shorthand amount entry like "45k" -> 45000, "1.2m" -> 1200000, rounded to `currency`'s
+ * actual decimal precision (0 for IDR/JPY, 2 for USD/SGD/CNY) rather than always collapsing to a
+ * whole number. Defaults to IDR so every existing whole-number-only caller (transaction/goal/
+ * budget amounts, all IDR- or already-whole-shaped) is unaffected; a manual holding-price override
+ * priced in USD/SGD/CNY (see Investments.tsx) is the one caller that needs to pass its real
+ * currency so a $12.40 gold price doesn't round down to $12.
+ */
+export function parseShorthandAmount(input: string, currency: CurrencyCode = 'IDR'): number | null {
   const trimmed = input.trim().toLowerCase().replace(/,/g, '.')
   const match = trimmed.match(/^(\d+(?:\.\d+)?)\s*(k|m)?$/)
   if (!match) return null
   const [, numStr, suffix] = match
   const num = parseFloat(numStr)
-  if (suffix === 'k') return Math.round(num * 1_000)
-  if (suffix === 'm') return Math.round(num * 1_000_000)
-  return Math.round(num)
+  const multiplier = suffix === 'k' ? 1_000 : suffix === 'm' ? 1_000_000 : 1
+  const factor = 10 ** CURRENCIES[currency].decimals
+  return Math.round(num * multiplier * factor) / factor
 }
 
 /** Sane bounds for an "IDR per 1 unit" FX rate — comfortably outside the current app currencies'
