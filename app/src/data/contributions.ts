@@ -30,8 +30,27 @@ function previousMonthKey(year: number, month0: number): string {
  * `investedIdr` field. Both are real "we don't have a baseline yet" situations, not knowledge that
  * nothing was contributed; callers who need to distinguish that should check for a prior snapshot
  * themselves.
+ *
+ * `currentInvestedIdr` is always the caller's LIVE, present-moment cost basis (the caller's own
+ * `portfolioTotals(...).investedIdr`, computed from today's holdings and prices) — there is no
+ * historical holdings snapshot this function can reconstruct a past month's figure from. So
+ * (year, month0) may only ever be the actual current month; `now` (defaults to the real clock,
+ * injectable for tests) is the reference for what "actual current month" means. Asking for any
+ * other month throws instead of silently comparing today's total against the wrong month's
+ * baseline and calling the result that month's inflow.
  */
-export function portfolioInflowIdr(currentInvestedIdr: number, snapshots: Snapshot[], year: number, month0: number): number {
+export function portfolioInflowIdr(
+  currentInvestedIdr: number,
+  snapshots: Snapshot[],
+  year: number,
+  month0: number,
+  now: Date = new Date()
+): number {
+  if (year !== now.getFullYear() || month0 !== now.getMonth()) {
+    throw new Error(
+      `portfolioInflowIdr can only answer for the current month — asked for ${year}-${month0 + 1}, but currentInvestedIdr is only ever today's (${now.getFullYear()}-${now.getMonth() + 1}) live figure.`
+    )
+  }
   const priorMonth = previousMonthKey(year, month0)
   const prior = snapshots.find((s) => s.month === priorMonth)
   if (!prior || typeof prior.investedIdr !== 'number') return 0
@@ -50,6 +69,10 @@ export function portfolioInflowIdr(currentInvestedIdr: number, snapshots: Snapsh
  * for `goalSaved`'s portfolio-value split), so this module never touches holdings/prices directly.
  * Pocket matching is by account id straight off the transaction legs, so no `Account[]` lookup
  * is needed either — only the id set on the goal matters.
+ *
+ * `now` is forwarded to `portfolioInflowIdr` unchanged (see its doc) — it only matters for
+ * portfolio-backed goals, and only exists so tests can pin "the actual current month" without
+ * depending on the real wall clock; real callers (Goals.tsx) never pass it.
  */
 export function goalContribution(
   goal: Goal,
@@ -59,7 +82,8 @@ export function goalContribution(
   snapshots: Snapshot[],
   fx: FxToIdr,
   year: number,
-  month0: number
+  month0: number,
+  now: Date = new Date()
 ): GoalContribution {
   if (goal.backing === 'manual') return { kind: 'not-tracked' }
 
@@ -77,7 +101,7 @@ export function goalContribution(
   // portfolio
   const denom = goals.filter((g) => g.backing === 'portfolio').reduce((sum, g) => sum + g.weight, 0)
   if (denom <= 0) return { kind: 'tracked', amountIdr: 0 }
-  const inflow = portfolioInflowIdr(currentInvestedIdr, snapshots, year, month0)
+  const inflow = portfolioInflowIdr(currentInvestedIdr, snapshots, year, month0, now)
   return { kind: 'tracked', amountIdr: (goal.weight / denom) * inflow }
 }
 
@@ -127,7 +151,8 @@ export interface ContributedTotal {
   hasUntracked: boolean
 }
 
-/** Sums `goalContribution` across every goal for (year, month0). See `goalContribution` for the per-kind rules. */
+/** Sums `goalContribution` across every goal for (year, month0). See `goalContribution` for the
+ *  per-kind rules; `now` is forwarded unchanged (see `portfolioInflowIdr`'s doc). */
 export function contributedThisMonthIdr(
   goals: Goal[],
   txns: Transaction[],
@@ -135,12 +160,13 @@ export function contributedThisMonthIdr(
   snapshots: Snapshot[],
   fx: FxToIdr,
   year: number,
-  month0: number
+  month0: number,
+  now: Date = new Date()
 ): ContributedTotal {
   let totalIdr = 0
   let hasUntracked = false
   for (const g of goals) {
-    const c = goalContribution(g, goals, txns, currentInvestedIdr, snapshots, fx, year, month0)
+    const c = goalContribution(g, goals, txns, currentInvestedIdr, snapshots, fx, year, month0, now)
     if (c.kind === 'not-tracked') hasUntracked = true
     else totalIdr += c.amountIdr
   }

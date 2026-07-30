@@ -66,6 +66,10 @@ function snapshot(overrides: Partial<Snapshot>): Snapshot {
 // year/month0 convention throughout: July 2026 == (2026, 6)
 const Y = 2026
 const M0 = 6
+// `portfolioInflowIdr` (and anything that calls it) only answers for the actual current month —
+// pin "now" to match Y/M0 explicitly rather than relying on the real wall clock happening to
+// agree, so these tests stay deterministic regardless of what day they actually run.
+const NOW = new Date(2026, 6, 15)
 
 describe('goalContribution', () => {
   it('manual: reports not-tracked, never a number', () => {
@@ -116,8 +120,8 @@ describe('goalContribution', () => {
     const g2 = goal({ id: 'g2', backing: 'portfolio', weight: 70 })
     const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
     // invested grew 10,000,000 -> 13,000,000 this month = 3,000,000 real inflow
-    const result1 = goalContribution(g1, [g1, g2], [], 13_000_000, [prev], fx, Y, M0)
-    const result2 = goalContribution(g2, [g1, g2], [], 13_000_000, [prev], fx, Y, M0)
+    const result1 = goalContribution(g1, [g1, g2], [], 13_000_000, [prev], fx, Y, M0, NOW)
+    const result2 = goalContribution(g2, [g1, g2], [], 13_000_000, [prev], fx, Y, M0, NOW)
     expect(result1).toEqual({ kind: 'tracked', amountIdr: 0.3 * 3_000_000 })
     expect(result2).toEqual({ kind: 'tracked', amountIdr: 0.7 * 3_000_000 })
   })
@@ -126,7 +130,7 @@ describe('goalContribution', () => {
     const g1 = goal({ id: 'g1', backing: 'portfolio', weight: 100 })
     const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
     // currentInvestedIdr unchanged from last month even though market value (not modeled here) moved.
-    const result = goalContribution(g1, [g1], [], 10_000_000, [prev], fx, Y, M0)
+    const result = goalContribution(g1, [g1], [], 10_000_000, [prev], fx, Y, M0, NOW)
     expect(result).toEqual({ kind: 'tracked', amountIdr: 0 })
   })
 
@@ -134,7 +138,7 @@ describe('goalContribution', () => {
     const manualOnly = goal({ id: 'g2', backing: 'manual', weight: 70 })
     const g1 = goal({ id: 'g1', backing: 'portfolio', weight: 30 })
     const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
-    const result = goalContribution(g1, [manualOnly], [], 13_000_000, [prev], fx, Y, M0)
+    const result = goalContribution(g1, [manualOnly], [], 13_000_000, [prev], fx, Y, M0, NOW)
     expect(result).toEqual({ kind: 'tracked', amountIdr: 0 })
   })
 })
@@ -142,24 +146,46 @@ describe('goalContribution', () => {
 describe('portfolioInflowIdr', () => {
   it('is the increase in invested amount since last month, floored at 0', () => {
     const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
-    expect(portfolioInflowIdr(13_000_000, [prev], Y, M0)).toBe(3_000_000)
+    expect(portfolioInflowIdr(13_000_000, [prev], Y, M0, NOW)).toBe(3_000_000)
   })
 
   it('never goes negative when invested amount decreased (e.g. a sell)', () => {
     const prev = snapshot({ month: '2026-06', investedIdr: 10_000_000 })
-    expect(portfolioInflowIdr(4_000_000, [prev], Y, M0)).toBe(0)
+    expect(portfolioInflowIdr(4_000_000, [prev], Y, M0, NOW)).toBe(0)
   })
 
   it('is 0 when there is no prior-month snapshot to compare against', () => {
-    expect(portfolioInflowIdr(13_000_000, [], Y, M0)).toBe(0)
+    expect(portfolioInflowIdr(13_000_000, [], Y, M0, NOW)).toBe(0)
   })
 
   it('is 0 when the prior snapshot predates investedIdr tracking (field missing)', () => {
     const legacy = snapshot({ month: '2026-06' })
     delete (legacy as Partial<Snapshot>).investedIdr
-    expect(portfolioInflowIdr(13_000_000, [legacy], Y, M0)).toBe(0)
+    expect(portfolioInflowIdr(13_000_000, [legacy], Y, M0, NOW)).toBe(0)
+  })
+
+  // Wave F #8 — currentInvestedIdr is always TODAY's live figure; it has no way to represent any
+  // other month. Asking for a month other than the actual current one must fail loudly instead of
+  // silently comparing today's total against the wrong month's baseline and calling it that
+  // month's inflow.
+  it('throws when asked for a month other than the actual current month', () => {
+    const prev = snapshot({ month: '2026-05', investedIdr: 8_000_000 })
+    expect(() => portfolioInflowIdr(13_000_000, [prev], 2026, 5, NOW)).toThrow()
+  })
+
+  it('defaults `now` to the real clock, so a genuinely current-month call needs no override', () => {
+    const now = new Date()
+    const prev = snapshot({ month: previousMonthKeyForTest(now), investedIdr: 1_000 })
+    expect(portfolioInflowIdr(1_500, [prev], now.getFullYear(), now.getMonth())).toBe(500)
   })
 })
+
+/** Mirrors contributions.ts's private previousMonthKey, kept local so this one test doesn't need
+ *  it exported just for this assertion. */
+function previousMonthKeyForTest(now: Date): string {
+  const d = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
 
 describe('contributedThisMonthIdr', () => {
   it('sums tracked contributions and flags when a manual goal is excluded', () => {
