@@ -257,7 +257,10 @@ export function Accounts() {
                     <ProgressBar percent={usage.percent} color="#B44CF6" height={6} />
                   </div>
                   <div className="mt-[7px] flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
-                    <div>{Math.round(usage.percent)}% of {formatAmount(card.creditLimit!, 'IDR')} limit</div>
+                    {/* usage is only non-null when card.creditLimit was defined and > 0 (see
+                        creditCardUsage) — reconstruct the limit from usage's own guaranteed-defined
+                        numbers instead of re-reading that optional field with a `!` assertion. */}
+                    <div>{Math.round(usage.percent)}% of {formatAmount(usage.available + Math.abs(cardBalance), 'IDR')} limit</div>
                     <div>available {formatAmount(usage.available, 'IDR')}</div>
                   </div>
                 </>

@@ -718,7 +718,11 @@ function CreditCardPanel({ card, txns, className = 'mt-4' }: { card: Account; tx
           </div>
           <div className="mt-1.5 flex justify-between text-[10.5px] tnum" style={{ color: 'var(--text-3)' }}>
             <div>
-              {Math.round(usage.percent)}% of {formatAmount(card.creditLimit!, card.currency)} limit
+              {/* usage is only non-null when card.creditLimit was defined and > 0 (see
+                  creditCardUsage) — rather than re-reading that optional field with a `!`
+                  assertion (exactly the pattern that let an earlier Infinity%/NaN% bug through),
+                  reconstruct the same limit from usage's own already-guaranteed-defined numbers. */}
+              {Math.round(usage.percent)}% of {formatAmount(usage.available + Math.abs(cardBalance), card.currency)} limit
             </div>
             <div>available {formatAmount(usage.available, card.currency)}</div>
           </div>
