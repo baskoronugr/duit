@@ -63,8 +63,8 @@ export function AssistantChat() {
           </div>
           <div className="flex-1">
             <div className="text-[15px] font-extrabold">Ask Duit</div>
-            <div className="text-[10.5px]" style={{ color: 'var(--text-pos)' }}>
-              ● sees your live numbers
+            <div className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
+              ● one real insight below — free-form Q&amp;A isn&apos;t wired up
             </div>
           </div>
           <Link to="/">
@@ -78,14 +78,16 @@ export function AssistantChat() {
         </div>
 
         <div className="mt-[18px] flex flex-1 flex-col gap-3.5 overflow-y-auto">
-          <div className="self-center text-[10px]" style={{ color: 'var(--text-3)' }}>
-            example question · the answer below is your real data · new questions get a fixed reply, not a live one
-          </div>
-          <div
-            className="max-w-[82%] self-end rounded-[20px] rounded-br-[6px] px-4 py-3 text-[13px] leading-relaxed text-white"
-            style={{ background: 'linear-gradient(140deg,#B44CF6,#7C3AED)' }}
-          >
-            {EXAMPLE_QUESTION}
+          <div className="flex max-w-[82%] flex-col items-end gap-1 self-end">
+            <div className="text-[9.5px] font-bold uppercase tracking-[0.5px]" style={{ color: 'var(--text-3)' }}>
+              example question · not sent by you
+            </div>
+            <div
+              className="rounded-[20px] rounded-br-[6px] border border-dashed px-4 py-3 text-[13px] leading-relaxed"
+              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-strong)', color: 'var(--text-2)' }}
+            >
+              {EXAMPLE_QUESTION}
+            </div>
           </div>
 
           <AssistantDiningInsight
