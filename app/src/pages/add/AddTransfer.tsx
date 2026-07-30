@@ -28,7 +28,7 @@ export function AddTransfer() {
   const presetToId = searchParams.get('to') ?? ''
   const [from, setFrom] = useState('')
   const [to, setTo] = useState(presetToId)
-  const [amount, setAmount] = useState('3m')
+  const [amount, setAmount] = useState('')
   const parsed = parseShorthandAmount(amount)
 
   const fromAccount = accounts.find((a) => a.id === from)
