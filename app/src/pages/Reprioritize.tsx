@@ -124,7 +124,7 @@ export function Reprioritize() {
                     label={g.name}
                     from={g.weight}
                     to={suggestion.behindNewWeight}
-                    fromColor="#3A3A44"
+                    fromColor="var(--border-strong)"
                     barColor="linear-gradient(90deg,#B44CF6,#7C3AED)"
                     arrowColor="var(--text-pos)"
                   />

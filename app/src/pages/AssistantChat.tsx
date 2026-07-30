@@ -228,7 +228,7 @@ function AssistantDiningInsight({
             <div>{currentLabel}</div>
           </div>
           <div className="mt-2 flex h-[52px] items-end gap-2">
-            <div className="flex-1 rounded-t-[8px] rounded-b-[3px]" style={{ background: '#3A3A44', height: `${prevHeight}%` }} />
+            <div className="flex-1 rounded-t-[8px] rounded-b-[3px]" style={{ background: 'var(--track)', height: `${prevHeight}%` }} />
             <div
               className="flex-1 rounded-t-[8px] rounded-b-[3px]"
               style={{ background: 'linear-gradient(180deg,#B44CF6,#7C3AED)', height: `${curHeight}%` }}

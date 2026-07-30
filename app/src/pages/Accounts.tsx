@@ -494,7 +494,7 @@ function PocketRow({
       className="flex cursor-pointer items-center gap-3 py-2.5 pl-[22px]"
       style={!last ? { borderBottom: '1px solid var(--border)' } : undefined}
     >
-      <div className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: '#3A3A44' }} />
+      <div className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--track)' }} />
       <div className="flex-1">
         <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-2)' }}>
           {account.name}
