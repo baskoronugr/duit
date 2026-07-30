@@ -37,7 +37,10 @@ const CACHE_KEY = 'duit-prices'
 export const STALE_MS = 6 * 60 * 60 * 1000
 
 const FX_URL = 'https://api.frankfurter.dev/v1/latest?base=IDR&symbols=USD,JPY,SGD,CNY'
-const CRYPTO_CURRENCIES: CurrencyCode[] = ['USD', 'JPY', 'SGD', 'CNY']
+/** The non-IDR currencies Frankfurter is asked for above — used only to enumerate which symbols
+ *  to read back out of its response in `parseFrankfurter`. Nothing crypto-related; despite the
+ *  name this used to carry, it has never been the CoinGecko id list (see `CRYPTO_IDS`). */
+const FX_CURRENCIES: CurrencyCode[] = ['USD', 'JPY', 'SGD', 'CNY']
 
 function cryptoUrl(ids: string[]): string {
   return `https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(',')}&vs_currencies=usd`
@@ -49,7 +52,7 @@ export function parseFrankfurter(json: unknown): Partial<FxToIdr> {
   if (!json || typeof json !== 'object' || !('rates' in json)) return out
   const rates = (json as { rates?: unknown }).rates
   if (!rates || typeof rates !== 'object') return out
-  for (const currency of CRYPTO_CURRENCIES) {
+  for (const currency of FX_CURRENCIES) {
     const rate = (rates as Record<string, unknown>)[currency]
     if (typeof rate === 'number' && rate > 0) {
       out[currency] = 1 / rate

@@ -119,8 +119,8 @@ export function Household() {
         </div>
 
         <div className="mt-4 flex flex-col gap-3.5">
-          <OwnerCard stat={bas} gradient={BAS_GRADIENT} border={BAS_BORDER} />
-          <OwnerCard stat={tere} gradient={TERE_GRADIENT} border={TERE_BORDER} />
+          <OwnerCard stat={bas} gradient={BAS_GRADIENT} border={BAS_BORDER} sharedOnly={sharedOnly} />
+          <OwnerCard stat={tere} gradient={TERE_GRADIENT} border={TERE_BORDER} sharedOnly={sharedOnly} />
         </div>
 
         <div className="mt-3.5 flex flex-col gap-3.5">
@@ -154,8 +154,8 @@ export function Household() {
         </div>
 
         <div className="mt-5 grid grid-cols-[1fr_1fr_320px] items-start gap-3.5">
-          <OwnerCard stat={bas} gradient={BAS_GRADIENT} border={BAS_BORDER} />
-          <OwnerCard stat={tere} gradient={TERE_GRADIENT} border={TERE_BORDER} />
+          <OwnerCard stat={bas} gradient={BAS_GRADIENT} border={BAS_BORDER} sharedOnly={sharedOnly} />
+          <OwnerCard stat={tere} gradient={TERE_GRADIENT} border={TERE_BORDER} sharedOnly={sharedOnly} />
           <div className="flex flex-col gap-3.5">
             <SharedExpensesCard
               shared={shared}
@@ -212,7 +212,23 @@ function accountsLabel(stat: OwnerHousehold): string {
   return parts.join(' · ')
 }
 
-function OwnerCard({ stat, gradient, border }: { stat: OwnerHousehold; gradient: string; border: string }) {
+function OwnerCard({
+  stat,
+  gradient,
+  border,
+  sharedOnly,
+}: {
+  stat: OwnerHousehold
+  gradient: string
+  border: string
+  /** True when the page's "Shared only" toggle is active. `spentIdr` is already narrowed to
+   *  shared transactions in that mode (see `ownerHousehold`'s `sharedOnly` option), so the "of
+   *  which shared" breakout would just repeat the line above it — hidden here. `netWorthIdr` and
+   *  `goalWeightFundedIdr` don't respond to the toggle at all (point-in-time figures, not ledger
+   *  spend), so they're hidden too rather than shown as unfiltered numbers beside a filtered
+   *  "spent" — see item 3 of the fix wave. */
+  sharedOnly: boolean
+}) {
   const maxCategory = stat.topCategories[0]?.amount ?? 0
   return (
     <Surface className="!p-5" style={{ borderColor: border }}>
@@ -244,7 +260,7 @@ function OwnerCard({ stat, gradient, border }: { stat: OwnerHousehold; gradient:
             −{formatAmount(stat.spentIdr, 'IDR')}
           </b>
         </div>
-        {stat.sharedSpentIdr > 0 && (
+        {!sharedOnly && stat.sharedSpentIdr > 0 && (
           <div className="flex justify-between pl-3">
             <span className="text-[10.5px]" style={{ color: 'var(--text-3)' }}>
               of which shared
@@ -254,10 +270,12 @@ function OwnerCard({ stat, gradient, border }: { stat: OwnerHousehold; gradient:
             </span>
           </div>
         )}
-        <div className="flex justify-between">
-          <span style={{ color: 'var(--text-3)' }}>net worth share</span>
-          <b className="tnum">{formatAmount(stat.netWorthIdr, 'IDR')}</b>
-        </div>
+        {!sharedOnly && (
+          <div className="flex justify-between">
+            <span style={{ color: 'var(--text-3)' }}>net worth share</span>
+            <b className="tnum">{formatAmount(stat.netWorthIdr, 'IDR')}</b>
+          </div>
+        )}
         <div className="flex justify-between">
           <span style={{ color: 'var(--text-3)' }}>savings rate</span>
           <b className="tnum" style={{ color: stat.savingsRatePercent >= 0 ? POSITIVE : NEGATIVE }}>
@@ -288,15 +306,17 @@ function OwnerCard({ stat, gradient, border }: { stat: OwnerHousehold; gradient:
         ))}
       </div>
 
-      <div
-        className="mt-4 flex items-center justify-between rounded-[14px] px-3.5 py-3"
-        style={{ background: 'var(--surface-2)' }}
-      >
-        <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
-          goal weight funded
+      {!sharedOnly && (
+        <div
+          className="mt-4 flex items-center justify-between rounded-[14px] px-3.5 py-3"
+          style={{ background: 'var(--surface-2)' }}
+        >
+          <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+            goal weight funded
+          </div>
+          <div className="text-[12px] font-extrabold tnum">{formatAmount(stat.goalWeightFundedIdr, 'IDR')}</div>
         </div>
-        <div className="text-[12px] font-extrabold tnum">{formatAmount(stat.goalWeightFundedIdr, 'IDR')}</div>
-      </div>
+      )}
     </Surface>
   )
 }

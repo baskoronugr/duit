@@ -9,7 +9,7 @@ import type { Snapshot } from './snapshots'
 import type { FxToIdr } from './prices'
 import { getHoldingOverride } from './prices'
 import type { CurrencyCode } from './currency'
-import { monthTotals, toIdr } from './derive'
+import { monthTotals, toIdr, matchesOwner } from './derive'
 import { holdingValue, netWorthIdr, budgetsWithDerivedSpent, accountBalance, type OverrideResolver } from './aggregates'
 import { CATEGORIES, canonicalCategory } from './categories'
 
@@ -595,7 +595,7 @@ export function ownerComparison(
   endISO: string
 ): OwnerStat[] {
   return OWNERS.map((owner) => {
-    const ownerTxns = txns.filter((t) => t.owner === owner || t.shared)
+    const ownerTxns = txns.filter((t) => matchesOwner(t, owner))
     const { spent } = rangeTotals(ownerTxns, startISO, endISO, fx)
     const netWorth = netWorthIdr(
       accounts.filter((a) => a.owner === owner),

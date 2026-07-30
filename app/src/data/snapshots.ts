@@ -18,9 +18,12 @@ export interface Snapshot {
   debtIdr: number
   /** Sum of holdings' cost basis (`invested`) in IDR at snapshot time. Unlike `portfolioIdr`, this
    *  moves only when real money goes into (or out of) the portfolio — not when market prices do.
-   *  Snapshots written before this field existed won't have it; treat as unknown, not 0.
-   *  Used by `data/contributions.ts` to measure a month's actual portfolio inflow. */
-  investedIdr: number
+   *  Optional (not backfilled by a migration): snapshots written before this field existed won't
+   *  have it, and there is no sensible synthetic value to backfill a past month with — unlike
+   *  `openingBalance`/`backing`/`cadence`, this is a frozen historical record, so guessing 0 would
+   *  actively misreport that month's inflow. Every read site must guard its absence with `typeof
+   *  ... === 'number'` (see `data/contributions.ts`) rather than assuming it's there. */
+  investedIdr?: number
   recordedAt: number
 }
 
