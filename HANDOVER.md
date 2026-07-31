@@ -1,6 +1,10 @@
 # Duit — Project Handover & Recap
 
-_Last updated: 26 Jul 2026. Read this first when resuming in a new session. See §3 for the current DONE/NEXT and `PUNCHLIST.md` for the running task list._
+_Last updated: 31 Jul 2026. Read this first when resuming in a new session. See §3 for the current DONE/NEXT and `PUNCHLIST.md` for the running task list._
+
+> **⚠️ Verification gotcha discovered 28 Jul:** `npx tsc --noEmit` from `app/` is VACUOUS —
+> the project uses TS project references, so it checks nothing and always exits 0. Use
+> `npx tsc -b` (what `npm run build` runs).
 
 Duit is a **private, local-first household finance app** for two people (Bas +
 Tere). It runs offline on both phones and syncs to a hub on their own Windows PC
@@ -77,14 +81,35 @@ Commit as `baskoro.nugr@gmail.com`; co-author trailer `Claude Opus 4.8 <noreply@
 - **D2** — Sankey cash-flow chart (income → spent/saved → categories) on the desktop Overview.
 - **Card-number font fix** — balances scale to their card (`containerType` + `clamp(cqw)`), no stretch/overflow at any width or number length.
 
+**DONE 26–31 Jul on `feat/desktop-web-design` (now ~60 commits; 403 tests; tsc -b/lint/build green)**
+- **D3–D7 all shipped:** Transactions power-table (search/filters/bulk actions/CSV/pagination) ·
+  `/recurring` calendar + commitments · `/household` Bas-vs-Tere split with settle-up ·
+  Analysis granularity/click-to-filter/category deep-dive panel/by-currency card ·
+  light-theme correctness pass (tokens, shadows, `--text-pos`/`--text-neg` accessible money text).
+- **All punch-list polish shipped:** analysis anchors (+scroll race), LineChart year keying,
+  live FX labels, `readCache` hardening, 9 crypto mappings, Accounts money-map + card stack on
+  real accounts, manual price/FX overrides (synced `priceOverride` docs, staleness), Goals
+  planned-vs-actual contributions.
+- **Mobile enrich passes over all 10 screens**, killing every surviving fabricated figure
+  (fake OCR defaults, false "sent to Gemini" claim, fabricated rebalance proposal, mock deltas).
+- **Whole-branch review + 6 fix waves:** cross-currency transfer corruption blocked,
+  `Infinity%` credit-limit guard, frozen Budgets month list, mixed-currency sums, FX-input
+  parsing (16.250 ≠ 16), category drift aliases, quarterly cadence modeled, dead controls wired
+  or removed, `/summary` rebuilt on real data (two-agent race; Sonnet won).
+- **Go-live template:** `docs/Duit-GoLive-Template.xlsx` — Bas+Tere enter real accounts/
+  transactions/subs/budgets/goals/holdings; dropdowns match the app's exact model vocabulary.
+
 **NEXT TO BUILD (priority order)**
-1. **Finish the desktop web design** (on `feat/desktop-web-design`): **D3** Transactions power-table (multi-select + bulk categorize/owner/shared) · **D4** Recurring & bills calendar · **D5** Bas-vs-Tere desktop split · **D6** Analysis desktop side-panel · **D7** light-theme pass. Reference the saved `Duit-UI.dc.html` (2c/2d/2e/2b/2f frames).
-2. **Enrich the mobile app to the design (Turn 1)**: reskin `1a`–`1g` to the mockup; **re-fetch the truncated `1h`–`1k`** first (the `get_file` 256 KiB cap cut them off on disk).
-3. **Polish items** in `PUNCHLIST.md`: analysis anchor mapping, LineChart same-month-across-years, "currently saving" framing, Accounts money-map still partly hardcoded mock, FX/price manual-override UI.
-4. **AI (Spec 4 — Gemini free)**: receipt/screenshot → extract → confirm/disambiguate → add. **BLOCKED on a Gemini API key** (configure on the hub, key never on phones) + the direct-vs-hub-proxy choice.
-5. **Telegram bot** — **BLOCKED on** a bot token + the two chat IDs; runs on the PC.
-6. **Real deployment** — run `SETUP.md` on the actual PC + phones (HTTPS/mDNS/cert), then repoint `server/.env` `DATA_DIR` to the external drive.
-7. **Push `main` to GitHub** (user deferred: "later") — ~46 commits ahead of `origin`, local-only.
+1. **Bas tests this build** end-to-end and gives feedback (per working agreement).
+2. **Go-live importer:** when the filled-in `Duit-GoLive-Template.xlsx` comes back, parse it and
+   seed PouchDB with the real data (back-calculate opening balances from entered balance − txn
+   deltas, same as the Spec 1 migration). Then merge `feat/desktop-web-design`.
+3. **AI (Spec 4 — Gemini free)**: receipt/screenshot → extract → confirm → add. **BLOCKED on a
+   Gemini API key** (configure on the hub, key never on phones) + direct-vs-hub-proxy choice.
+4. **Telegram bot** — **BLOCKED on** a bot token + the two chat IDs; runs on the PC.
+5. **Real deployment** — run `SETUP.md` on the actual PC + phones (HTTPS/mDNS/cert), then
+   repoint `server/.env` `DATA_DIR` to the external drive.
+6. **Push to GitHub** (user deferred: "later") — everything is local-only.
 
 ---
 
