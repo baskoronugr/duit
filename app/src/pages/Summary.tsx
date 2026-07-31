@@ -2,16 +2,11 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, TrendingUp, TrendingDown, Wallet, CreditCard, PiggyBank, Target, Repeat } from 'lucide-react'
 import { Screen, Surface } from '../components/Screen'
 import { ProgressBar } from '../components/ProgressBar'
+import { BarChart } from '../components/charts/BarChart'
+import { EmptyChartState } from '../components/charts/common'
 import { formatAmount } from '../data/currency'
-import {
-  netWorth as netWorthMeta,
-  subscriptions,
-  type Account,
-  type Transaction,
-  type Holding,
-  type BudgetCategory,
-  type Goal,
-} from '../data/mockData'
+import type { Account, Transaction, Holding, BudgetCategory, Goal, Subscription } from '../data/mockData'
+import type { Snapshot } from '../data/snapshots'
 import { useCollection } from '../data/useCollection'
 import {
   cashOnHandIdr,
@@ -26,13 +21,22 @@ import {
   goalSaved,
 } from '../data/aggregates'
 import { toIdr, subscriptionMonthlyIdr } from '../data/derive'
+import { netWorthTrend, snapshotForMonth, percentChange } from '../data/analysis'
+import { contributedThisMonthIdr } from '../data/contributions'
 import { usePrices } from '../data/PricesContext'
 
 const LIQUID_TYPES: Account['type'][] = ['bank', 'pocket', 'emoney', 'cash']
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-const savingsThisMonth = 7_500_000
+function shortMonthLabel(monthKey: string): string {
+  const m = Number(monthKey.split('-')[1])
+  return MONTH_LABELS[m - 1] ?? monthKey
+}
 
-const nwTrend = [188, 196, 201, 208, 214, 224] // last 6 months, jt
+function formatFxDate(fetchedAt: number | null): string {
+  if (!fetchedAt) return 'pending first sync'
+  return new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
@@ -66,12 +70,16 @@ export function Summary() {
   const { items: holdings } = useCollection<Holding>('holding')
   const { items: budgets } = useCollection<BudgetCategory>('budget')
   const { items: goals } = useCollection<Goal>('goal')
-  usePrices() // subscribe so the page re-renders when live prices refresh
+  const { items: subscriptions } = useCollection<Subscription>('subscription')
+  const { items: snapshots } = useCollection<Snapshot>('snapshot')
+  const { meta } = usePrices() // subscribe so the page re-renders when live prices refresh
   const { fx, cryptoUsd } = liveInputs()
 
   const now = new Date()
   const y = now.getFullYear()
   const m0 = now.getMonth()
+  const monthLabel = now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  const fxLabel = formatFxDate(meta.fetchedAt)
 
   const port = portfolioTotals(holdings, fx, cryptoUsd)
   const spend = monthlySpending(txns, budgets, fx, y, m0)
@@ -84,13 +92,31 @@ export function Summary() {
   const accountsCount = accounts.filter((a) => LIQUID_TYPES.includes(a.type)).length
   const nextDue = accounts.find((a) => a.type === 'credit_card')?.dueDate ?? '—'
 
+  // Prior-month baseline for the net-worth badge — same snapshotForMonth + percentChange pair the
+  // Dashboard's hero-card badges use, so this page can never disagree with the one the user just
+  // came from. `null` means no recorded snapshot for last month (fresh install, or the household
+  // hasn't tracked one that far back yet) — rendered as an honest "no prior month" state, never a
+  // fabricated 0%/arrow.
+  const prevMonth0 = m0 === 0 ? 11 : m0 - 1
+  const prevMonthYear = m0 === 0 ? y - 1 : y
+  const prevMonthSnap = snapshotForMonth(snapshots, prevMonthYear, prevMonth0)
+  const netWorthChangePercent = prevMonthSnap ? percentChange(nwValue, prevMonthSnap.netWorthIdr) : null
+  const prevMonthLabel = new Date(prevMonthYear, prevMonth0, 1).toLocaleDateString('en-GB', { month: 'long' })
+
+  const nwTrend = netWorthTrend(snapshots)
+
   const derivedBudgets = budgetsWithDerivedSpent(budgets, txns, fx, y, m0)
   const budgetTotal = derivedBudgets.reduce((s, c) => s + c.budget, 0)
   const budgetSpent = derivedBudgets.reduce((s, c) => s + c.spent, 0)
   const goalsSaved = goals.reduce((s, g) => s + goalSaved(g, goals, accounts, txns, port.currentValueIdr, fx), 0)
   const goalsTarget = goals.reduce((s, g) => s + g.target, 0)
-  const maxTrend = Math.max(...nwTrend)
-  const minTrend = Math.min(...nwTrend)
+  const goalsPercent = goalsTarget > 0 ? Math.round((goalsSaved / goalsTarget) * 100) : 0
+
+  // Actual money that moved into goals this month — distinct from the "Net cash flow" card below
+  // (income minus spending overall). Distinguishes not-tracked/zero/net-withdrawal rather than
+  // collapsing them into a single number (see data/contributions.ts).
+  const contributed = contributedThisMonthIdr(goals, txns, port.investedIdr, snapshots, fx, y, m0)
+
   const subsMonthly = subscriptions.reduce((s, x) => s + subscriptionMonthlyIdr(x, fx), 0)
   const assetLiabDenom = assets + liabilities
   const assetPct = assetLiabDenom > 0 ? (assets / assetLiabDenom) * 100 : 0
@@ -111,16 +137,27 @@ export function Summary() {
         <div className="w-11" />
       </div>
       <div className="mt-1 text-center text-[11.5px]" style={{ color: 'var(--text-3)' }}>
-        Everything, consolidated to IDR · July 2026
+        Everything, consolidated to IDR · {monthLabel}
       </div>
 
       {/* Net worth composition */}
       <SectionTitle>Net worth</SectionTitle>
       <Surface className="mt-2">
         <div className="text-[28px] font-extrabold tracking-[-0.5px] tnum">{formatAmount(nwValue, 'IDR')}</div>
-        <div className="mt-1 flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-pos)' }}>
-          <TrendingUp size={13} strokeWidth={2.2} /> +{netWorthMeta.changePercent}% vs June
-        </div>
+        {netWorthChangePercent === null ? (
+          <div className="mt-1 text-[11.5px]" style={{ color: 'var(--text-3)' }}>
+            No prior month recorded yet
+          </div>
+        ) : (
+          <div
+            className="mt-1 flex items-center gap-1.5 text-[11.5px]"
+            style={{ color: netWorthChangePercent >= 0 ? 'var(--text-pos)' : 'var(--text-neg)' }}
+          >
+            {netWorthChangePercent >= 0 ? <TrendingUp size={13} strokeWidth={2.2} /> : <TrendingDown size={13} strokeWidth={2.2} />}
+            {netWorthChangePercent >= 0 ? '+' : ''}
+            {netWorthChangePercent.toFixed(1)}% vs {prevMonthLabel}
+          </div>
+        )}
         {/* asset vs liability bar */}
         <div className="mt-3 flex h-3 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
           <div style={{ width: `${assetPct}%`, background: '#34D399' }} />
@@ -137,17 +174,21 @@ export function Summary() {
           </div>
         </div>
         {/* trend */}
-        <div className="mt-4 flex h-[60px] items-end gap-1.5">
-          {nwTrend.map((v, i) => (
-            <div key={i} className="flex-1 rounded-t-[5px]" style={{
-              height: `${((v - minTrend) / (maxTrend - minTrend)) * 70 + 30}%`,
-              background: i === nwTrend.length - 1 ? 'linear-gradient(180deg,#B44CF6,#7C3AED)' : 'var(--track)',
-            }} />
-          ))}
-        </div>
-        <div className="mt-1.5 flex justify-between text-[9.5px]" style={{ color: 'var(--text-3)' }}>
-          <span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span>
-        </div>
+        {nwTrend.length < 2 ? (
+          <div className="mt-4">
+            <EmptyChartState height={90} label="Net worth trend builds up as monthly snapshots accumulate." />
+          </div>
+        ) : (
+          <div className="mt-4">
+            <BarChart
+              height={90}
+              data={nwTrend.map((t) => ({
+                label: shortMonthLabel(t.month),
+                values: [{ value: t.netWorthIdr, color: '#B44CF6' }],
+              }))}
+            />
+          </div>
+        )}
       </Surface>
 
       {/* This month cash flow */}
@@ -155,7 +196,25 @@ export function Summary() {
       <div className="mt-2 flex gap-2.5">
         <StatTile label="Income" value={formatAmount(incomeValue, 'IDR')} color="var(--text-pos)" />
         <StatTile label="Spending" value={formatAmount(spend.spent, 'IDR')} color="var(--text-neg)" />
-        <StatTile label="Saved" value={formatAmount(savingsThisMonth, 'IDR')} color="var(--accent-link)" />
+        {goals.length === 0 ? (
+          <StatTile label="Saved" value="—" sub="No goals yet" color="var(--text-3)" />
+        ) : contributed.totalIdr > 0 ? (
+          <StatTile
+            label="Saved"
+            value={formatAmount(contributed.totalIdr, 'IDR')}
+            sub={contributed.hasUntracked ? 'excl. manual goals' : 'to goals this month'}
+            color="var(--text-pos)"
+          />
+        ) : contributed.totalIdr < 0 ? (
+          <StatTile label="Saved" value={formatAmount(contributed.totalIdr, 'IDR')} sub="net withdrawal" color="var(--text-neg)" />
+        ) : (
+          <StatTile
+            label="Saved"
+            value={formatAmount(0, 'IDR')}
+            sub={contributed.hasUntracked ? 'no tracked contributions' : 'no contributions yet'}
+            color="var(--text-3)"
+          />
+        )}
       </div>
       <Surface className="mt-2.5 flex items-center gap-3">
         <div
@@ -180,7 +239,14 @@ export function Summary() {
       <SectionTitle>Where the money is</SectionTitle>
       <Surface className="mt-2 !px-[18px] !py-1">
         <BreakdownRow icon={Wallet} color="#34D399" label="Cash & accounts" sub={`${accountsCount} accounts`} value={formatAmount(cashValue, 'IDR')} />
-        <BreakdownRow icon={TrendingUp} color="#F6A93B" label="Investments" sub={`+${formatAmount(port.gainIdr, 'IDR')} (${port.gainPercent.toFixed(1)}%)`} value={formatAmount(port.currentValueIdr, 'IDR')} />
+        <BreakdownRow
+          icon={TrendingUp}
+          color="#F6A93B"
+          label="Investments"
+          sub={`${port.gainIdr >= 0 ? '+' : ''}${formatAmount(port.gainIdr, 'IDR')} (${port.gainPercent >= 0 ? '+' : ''}${port.gainPercent.toFixed(1)}%)`}
+          subColor={port.gainIdr >= 0 ? 'var(--text-pos)' : 'var(--text-neg)'}
+          value={formatAmount(port.currentValueIdr, 'IDR')}
+        />
         <BreakdownRow icon={CreditCard} color="#F87171" label="Credit card debt" sub={`due ${nextDue}`} value={`−${formatAmount(liabilities, 'IDR')}`} valueColor="var(--text-neg)" last />
       </Surface>
 
@@ -221,10 +287,16 @@ export function Summary() {
         <Surface className="flex-1 !p-4">
           <Target size={18} color="#2DD4BF" />
           <div className="mt-2 text-[10.5px]" style={{ color: 'var(--text-3)' }}>Goals saved</div>
-          <div className="text-[15px] font-extrabold tnum">{formatAmount(goalsSaved, 'IDR')}</div>
-          <div className="mt-1 text-[10px] tnum" style={{ color: 'var(--text-3)' }}>
-            of {formatAmount(goalsTarget, 'IDR')} · {Math.round((goalsSaved / goalsTarget) * 100)}%
-          </div>
+          {goals.length === 0 ? (
+            <div className="mt-1 text-[13px] font-bold" style={{ color: 'var(--text-3)' }}>No goals yet</div>
+          ) : (
+            <>
+              <div className="text-[15px] font-extrabold tnum">{formatAmount(goalsSaved, 'IDR')}</div>
+              <div className="mt-1 text-[10px] tnum" style={{ color: 'var(--text-3)' }}>
+                of {formatAmount(goalsTarget, 'IDR')} · {goalsPercent}%
+              </div>
+            </>
+          )}
         </Surface>
         <Surface className="flex-1 !p-4">
           <Repeat size={18} color="#FB923C" />
@@ -256,7 +328,7 @@ export function Summary() {
       </Surface>
 
       <div className="mt-6 text-center text-[10.5px]" style={{ color: 'var(--text-3)' }}>
-        Figures are illustrative until the backend is connected.
+        FX rates as of {fxLabel}
       </div>
     </Screen>
   )
@@ -267,6 +339,7 @@ function BreakdownRow({
   color,
   label,
   sub,
+  subColor,
   value,
   valueColor,
   last,
@@ -275,6 +348,7 @@ function BreakdownRow({
   color: string
   label: string
   sub: string
+  subColor?: string
   value: string
   valueColor?: string
   last?: boolean
@@ -289,7 +363,7 @@ function BreakdownRow({
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-semibold">{label}</div>
-        <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>{sub}</div>
+        <div className="text-[11px]" style={{ color: subColor ?? 'var(--text-3)' }}>{sub}</div>
       </div>
       <div className="text-[13.5px] font-bold tnum" style={{ color: valueColor ?? 'var(--text)' }}>{value}</div>
     </div>
